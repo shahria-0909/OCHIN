@@ -1,43 +1,31 @@
-# Ochinn Deployment Guide (Netlify + Node.js Signaling Backend)
+# Ochinn Deployment Guide (Netlify Serverless + Optional Node.js Backend)
 
-Ochinn uses a split-capable architecture designed for Netlify frontend hosting:
-1. **Frontend (Static SPA)**: Deployable directly to **Netlify** (`npm run build` -> `dist/`).
-2. **Backend (Express + WebSocket Signaling + SQLite)**: Deployable to any persistent Node.js 22+ host supporting WebSockets (Render, Fly.io, Railway, or Google Cloud Run).
+Ochinn works **out of the box on Netlify** using Netlify Functions + Netlify Blobs for real-time presence, random matching, WebRTC signaling, and text chat, AND also supports a dedicated Node.js WebSocket server (`server.ts`) for ultra-low-latency scaling.
 
 ---
 
-## 1. Deploying the Backend Signaling & Matching Server
+## 1. Deploy Directly to Netlify (Zero External Server Required)
 
-WebRTC signaling and real-time random matching require persistent WebSocket connections (`/ws`).
+1. Push/connect your repository to **Netlify** (or deploy with Netlify CLI: `netlify deploy --prod`).
+2. `netlify.toml` automatically configures:
+   - Build command: `npm run build`
+   - Publish directory: `dist`
+   - Serverless Functions directory: `netlify/functions` (`/api/*` -> `/.netlify/functions/api/:splat`)
+   - Permissions headers: `camera=(self), microphone=(self)`
+3. **Optional Netlify Environment Variables**:
+   - `GEMINI_API_KEY`: Enables contextual Bangla/Banglish/English AI moderation and appeal review.
+   - `STUN_URLS` / `TURN_URLS` / `TURN_USERNAME` / `TURN_CREDENTIAL`: Custom TURN relay servers for strict symmetric NAT mobile networks.
 
-### Required Runtime
-- **Node.js**: `>= 22.14.0` (uses built-in `node:sqlite`)
-- **Build & Start Commands**:
-  - Build: `npm install`
-  - Start: `npm start` (runs `NODE_ENV=production tsx server.ts`)
-- **Persistent Disk (Recommended)**: Mount a small persistent volume at `/app/data` and set `SQLITE_PATH=/app/data/ochin.db` so active 5-minute restrictions and user blocks persist across container restarts.
-
-### Environment Variables (Backend)
-| Variable | Required | Description |
-| --- | --- | --- |
-| `PORT` | Yes | Port for HTTP + WebSocket server (default `3000`) |
-| `APP_URL` | Yes | Public backend URL |
-| `ALLOWED_ORIGINS` | Recommended | Your Netlify URL (e.g. `https://your-site.netlify.app`) |
-| `GEMINI_API_KEY` | Optional | Server-side Gemini API key for contextual Bangla/Banglish/English moderation |
-| `STUN_URLS` | Recommended | Comma-separated STUN URLs (default Google public STUN) |
-| `TURN_URLS` | Recommended (Prod) | Comma-separated TURN server URLs (e.g. metered/coturn) for strict symmetric NATs |
-| `TURN_USERNAME` | If TURN used | TURN username |
-| `TURN_CREDENTIAL` | If TURN used | TURN credential |
-| `SQLITE_PATH` | Optional | Path to SQLite DB (default `./data/ochin.db`) |
+> **Important**: Always deploy via Git integration or `netlify deploy` (not static-only HTML drag-and-drop) so `netlify/functions/api.ts` and Netlify Blobs are active for real-time matching.
 
 ---
 
-## 2. Deploying the Frontend on Netlify
+## 2. Optional Dedicated Node.js + WebSocket Backend
 
-1. Connect your repository to **Netlify**.
-2. Build settings are pre-configured in `netlify.toml` (`npm run build`, publish `dist`).
-3. In Netlify **Site configuration -> Environment variables**, set:
-   - `VITE_API_URL`: `https://your-ochinn-backend-host`
-   - `VITE_WS_URL`: `wss://your-ochinn-backend-host`
-   *(Alternatively, replace `YOUR_OCHINN_BACKEND_HOST` inside `netlify.toml` if you prefer same-origin `/api/*` proxying.)*
-4. Deploy! `netlify.toml` automatically sets `Permissions-Policy = "camera=(self), microphone=(self)"` so WebRTC camera and microphone permissions work properly in production.
+For high-concurrency WebSocket signaling (`/ws`) on Render, Fly.io, Railway, or Google Cloud Run:
+
+- **Node.js**: `>= 22.14.0`
+- **Build**: `npm install && npm run build`
+- **Start**: `npm start` (`NODE_ENV=production tsx server.ts`)
+- **Env Vars**: `PORT`, `ALLOWED_ORIGINS`, `GEMINI_API_KEY`, `STUN_URLS`, `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`.
+- On Netlify, set `VITE_API_URL` and `VITE_WS_URL` to point to your Node.js server URL.

@@ -62,6 +62,7 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
     const url = new URL(req.url || '/ws', 'http://localhost');
     const cookies = parseCookies(req.headers.cookie);
     const clientDeviceToken = cookies.ochin_device || url.searchParams.get('deviceId') || crypto.randomUUID();
+    const tabId = url.searchParams.get('tabId') || crypto.randomUUID();
     const tzParam = url.searchParams.get('tz') || undefined;
 
     const rawIp = extractClientIp(req);
@@ -72,6 +73,7 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
 
     matchingEngine.registerClient({
       socketId,
+      tabId,
       ws,
       deviceHash,
       ipHash,
@@ -398,7 +400,7 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
         case 'safety:block': {
           const partner = matchingEngine.getPartner(socketId);
           const roomId = client.roomId;
-          if (partner) {
+          if (partner && client.deviceHash !== partner.deviceHash) {
             blockUserPair(client.deviceHash, partner.deviceHash);
           }
           if (roomId) {
@@ -441,7 +443,9 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
           }
 
           if (partner) {
-            blockUserPair(client.deviceHash, partner.deviceHash);
+            if (client.deviceHash !== partner.deviceHash) {
+              blockUserPair(client.deviceHash, partner.deviceHash);
+            }
             const reportRes = createAbuseReport({
               reporterHash: client.deviceHash,
               reportedHash: partner.deviceHash,

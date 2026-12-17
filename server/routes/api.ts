@@ -9,8 +9,11 @@ import {
 } from '../db/database.js';
 import { entitlementService } from '../services/entitlements.js';
 import { detectGeoFromRequest, extractClientIp } from '../services/geo.js';
+import { createInMemoryKvStore, handleRealtimeRequest } from '../services/httpRealtime.js';
 import { matchingEngine } from '../services/matcher.js';
 import { evaluateModerationAppeal } from '../services/moderation.js';
+
+const expressRealtimeStore = createInMemoryKvStore();
 
 function parseCookieValue(cookieHeader: string | undefined, name: string): string | null {
   if (!cookieHeader) return null;
@@ -87,7 +90,10 @@ export function createApiRouter() {
   });
 
   router.get('/ice-servers', (_req: Request, res: Response) => {
-    const stunList = (process.env.STUN_URLS || 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302')
+    const stunList = (
+      process.env.STUN_URLS ||
+      'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:stun3.l.google.com:19302,stun:stun4.l.google.com:19302'
+    )
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
@@ -182,6 +188,14 @@ export function createApiRouter() {
   router.get('/entitlements', async (_req: Request, res: Response) => {
     const entitlements = await entitlementService.getEntitlements();
     res.json({ entitlements });
+  });
+
+  router.post('/rt/:action', async (req: Request, res: Response) => {
+    const action = req.params.action;
+    const tz = typeof req.body?.timezone === 'string' ? req.body.timezone : undefined;
+    const geo = detectGeoFromRequest(req, tz);
+    const result = await handleRealtimeRequest(`/${action}`, req.body || {}, expressRealtimeStore, geo);
+    res.status(result.status).json(result.data);
   });
 
   return router;

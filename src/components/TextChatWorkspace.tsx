@@ -102,11 +102,10 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
               <span className="font-medium text-slate-400">Disconnected</span>
             )}
 
-            {onlineCount !== null && (
-              <span className="hidden sm:inline font-mono tabular-nums text-slate-400">
-                {onlineCount} online
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-slate-300 whitespace-nowrap">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              <span>{onlineCount !== null ? `${onlineCount} online` : 'Connecting...'}</span>
+            </span>
           </div>
         </div>
       </header>

@@ -4,19 +4,17 @@
 
 [functions]
   directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [[redirects]]
   from = "/api/edge-health"
   to = "/.netlify/functions/health"
   status = 200
 
-# Optional proxy fallback if VITE_API_URL is not set in Netlify environment variables
-# Replace YOUR_OCHINN_BACKEND_HOST with your Node.js server URL (e.g. ochinn-server.onrender.com)
 [[redirects]]
   from = "/api/*"
-  to = "https://YOUR_OCHINN_BACKEND_HOST/api/:splat"
+  to = "/.netlify/functions/api/:splat"
   status = 200
-  force = true
 
 # SPA fallback for client-side routes
 [[redirects]]

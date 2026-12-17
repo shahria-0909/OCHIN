@@ -8,6 +8,7 @@ export type RegionMode = 'bangladesh' | 'worldwide';
 
 export interface ConnectedClient {
   socketId: string;
+  tabId: string;
   ws: WebSocket;
   deviceHash: string;
   ipHash: string;
@@ -57,9 +58,9 @@ export class MatchingEngine {
     this.clients.set(client.socketId, client);
   }
 
-  public hasOtherActiveSession(deviceHash: string, currentSocketId: string): boolean {
+  public hasOtherActiveSession(tabId: string, currentSocketId: string): boolean {
     for (const [id, c] of this.clients.entries()) {
-      if (id !== currentSocketId && c.deviceHash === deviceHash && c.status !== 'idle') {
+      if (id !== currentSocketId && c.tabId === tabId && c.status !== 'idle') {
         return true;
       }
     }
@@ -117,13 +118,12 @@ export class MatchingEngine {
     let count = 0;
     for (const cid of queue) {
       const cand = this.clients.get(cid);
-      if (
-        cand &&
+      if (cand &&
         cand.ws.readyState === cand.ws.OPEN &&
         cand.status === 'searching' &&
         cand.socketId !== client.socketId &&
-        cand.deviceHash !== client.deviceHash &&
-        !isPairBlocked(client.deviceHash, cand.deviceHash)
+        cand.tabId !== client.tabId &&
+        (client.deviceHash === cand.deviceHash || !isPairBlocked(client.deviceHash, cand.deviceHash))
       ) {
         count++;
       }
@@ -139,20 +139,11 @@ export class MatchingEngine {
     const client = this.clients.get(socketId);
     if (!client) return { matched: false, error: 'Session not found.' };
 
-    // Prevent duplicate simultaneous sessions from the same browser device
-    if (this.hasOtherActiveSession(client.deviceHash, socketId)) {
+    // Prevent duplicate simultaneous sessions from the same browser tab
+    if (this.hasOtherActiveSession(client.tabId, socketId)) {
       return {
         matched: false,
-        error: 'You already have an active Ochinn chat in another tab. Please finish or close it first.',
-      };
-    }
-
-    // Region verification for Bangladeshi mode
-    if (region === 'bangladesh' && client.geo.source === 'proxy_header' && !client.geo.isBangladesh) {
-      return {
-        matched: false,
-        error:
-          'Bangladesh mode is strictly for users located in Bangladesh. Please select Worldwide mode instead.',
+        error: 'You already have an active Ochinn chat in this tab. Please finish or close it first.',
       };
     }
 
@@ -172,8 +163,8 @@ export class MatchingEngine {
     const queue = this.queues[queueKey];
 
     // Search for the best eligible candidate:
-    // 1. Not self (socketId or same deviceHash)
-    // 2. Not blocked in either direction
+    // 1. Not self (socketId or same tabId)
+    // 2. Not blocked in either direction (between distinct devices)
     // 3. In worldwide mode, slightly prefer candidates from a different country when available
     // 4. Prefer candidates not in recentPeers
     let bestIndex = -1;
@@ -185,10 +176,10 @@ export class MatchingEngine {
       if (!candidate || candidate.ws.readyState !== candidate.ws.OPEN || candidate.status !== 'searching') {
         continue;
       }
-      if (candidate.socketId === client.socketId || candidate.deviceHash === client.deviceHash) {
+      if (candidate.socketId === client.socketId || candidate.tabId === client.tabId) {
         continue;
       }
-      if (isPairBlocked(client.deviceHash, candidate.deviceHash)) {
+      if (client.deviceHash !== candidate.deviceHash && isPairBlocked(client.deviceHash, candidate.deviceHash)) {
         continue;
       }
 

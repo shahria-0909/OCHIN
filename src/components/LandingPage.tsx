@@ -4,7 +4,9 @@ import type { ActivePage, ChatMode, GeoInfo, RegionMode, RestrictionInfo } from 
 
 interface LandingPageProps {
   onlineCount: number | null;
+  isOnline: boolean;
   wsConnected: boolean;
+  transport: 'connecting' | 'ws' | 'http' | 'offline';
   geo: GeoInfo | null;
   restriction: RestrictionInfo | null;
   selectedRegion: RegionMode;
@@ -19,7 +21,9 @@ interface LandingPageProps {
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onlineCount,
+  isOnline,
   wsConnected,
+  transport,
   geo,
   restriction,
   selectedRegion,
@@ -33,7 +37,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 }) => {
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  const checkOnlineAndReady = (): boolean => {
+    if (!isOnline || transport === 'offline') {
+      setValidationError(
+        'No internet connection detected. Please connect to the internet to match and chat with strangers.'
+      );
+      return false;
+    }
+    if (!wsConnected) {
+      setValidationError(
+        'Still connecting to Ochinn online servers. Please wait a moment and try again.'
+      );
+      return false;
+    }
+    return true;
+  };
+
   const handleVideoClick = () => {
+    if (!checkOnlineAndReady()) return;
     if (restriction) {
       setValidationError(
         'Your chat access is currently restricted. Wait for the countdown or submit an appeal above.'
@@ -51,6 +72,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   };
 
   const handleTextClick = () => {
+    if (!checkOnlineAndReady()) return;
     if (restriction) {
       setValidationError(
         'Your chat access is currently restricted. Wait for the countdown or submit an appeal above.'
@@ -117,7 +139,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         {/* Quiet Unboxed Live Status Metadata */}
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400">
-          {wsConnected && onlineCount !== null ? (
+          {!isOnline || transport === 'offline' ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-rose-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" aria-hidden="true" />
+              Offline — Connect to internet
+            </span>
+          ) : wsConnected && onlineCount !== null ? (
             <span className="inline-flex items-center gap-1.5 text-slate-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
               <span className="font-mono tabular-nums font-semibold text-white">
@@ -231,7 +258,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <button
             type="button"
             onClick={handleVideoClick}
-            disabled={Boolean(restriction)}
+            disabled={Boolean(restriction) || !isOnline || transport === 'offline'}
             className="flex min-h-[60px] w-full items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-400 px-6 py-4 text-base font-bold tracking-wide text-slate-950 shadow-[0_0_32px_rgba(245,158,11,0.35)] transition-all hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             <Video className="h-5 w-5 text-slate-950" aria-hidden="true" />
@@ -242,7 +269,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <button
             type="button"
             onClick={handleTextClick}
-            disabled={Boolean(restriction)}
+            disabled={Boolean(restriction) || !isOnline || transport === 'offline'}
             className="flex min-h-[54px] w-full items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#15171F] px-6 py-3.5 text-sm font-semibold tracking-wide text-slate-100 transition-colors hover:border-white/25 hover:bg-[#1C1F2A] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             <MessageSquare className="h-4 w-4 text-emerald-400" aria-hidden="true" />

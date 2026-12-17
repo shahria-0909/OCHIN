@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Ban,
+  Camera,
   CameraOff,
   Flag,
   Globe,
@@ -39,9 +40,11 @@ interface VideoChatWorkspaceProps {
   permissionError: string | null;
   rtcState: WebRtcConnectionState;
   micEnabled: boolean;
+  camEnabled: boolean;
   micLevel: number;
   onRetryPermissions: () => void;
   onToggleMic: () => void;
+  onToggleCam: () => void;
   onAcceptWorldwideSwitch: () => void;
   onDeclineWorldwideSwitch: () => void;
   onSendMessage: (text: string) => void;
@@ -68,9 +71,11 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   permissionError,
   rtcState,
   micEnabled,
+  camEnabled,
   micLevel,
   onRetryPermissions,
   onToggleMic,
+  onToggleCam,
   onAcceptWorldwideSwitch,
   onDeclineWorldwideSwitch,
   onSendMessage,
@@ -97,8 +102,12 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   }, [localStream]);
 
   useEffect(() => {
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = remoteStream;
+    const el = remoteVideoRef.current;
+    if (el) {
+      el.srcObject = remoteStream;
+      if (remoteStream) {
+        el.play().catch(() => {});
+      }
     }
   }, [remoteStream]);
 
@@ -129,10 +138,24 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
 
   return (
     <div className="flex h-[100dvh] flex-col bg-[#0B0F14] text-slate-100">
-      {/* Studio Top Status Bar with Mute Button at Top-Right Corner */}
-      <header className="flex items-center justify-between gap-4 border-b border-slate-800 bg-[#0F141B] px-4 py-2.5 sm:px-6">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
+      {/* Studio Top Status Bar: Cam Off at Top-Left Corner, Online Count + Mute at Top-Right Corner */}
+      <header className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#0F141B] px-3 py-2.5 sm:px-6">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onToggleCam}
+            className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 sm:px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              camEnabled
+                ? 'bg-slate-800 text-slate-100 hover:bg-slate-700'
+                : 'bg-rose-600 text-white hover:bg-rose-700'
+            }`}
+            aria-label={camEnabled ? 'Turn camera off' : 'Turn camera on'}
+          >
+            {camEnabled ? <Camera className="h-4 w-4" /> : <CameraOff className="h-4 w-4" />}
+            <span>{camEnabled ? 'Cam Off' : 'Cam On'}</span>
+          </button>
+
+          <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap">
             Ochinn
           </span>
           <span className="text-slate-600" aria-hidden="true">·</span>
@@ -156,24 +179,23 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
               </span>
             ) : (
               <span className="text-slate-400">
-                {matchPhase === 'ended' ? 'Disconnected' : 'Ready'}
+                {matchPhase === 'ended' ? 'Disconnected' : matchPhase === 'error' ? 'Offline' : 'Ready'}
               </span>
             )}
           </span>
         </div>
 
         {/* Top-Right Corner: Live Online Count + Mute Option */}
-        <div className="flex items-center gap-3">
-          {onlineCount !== null && (
-            <span className="hidden md:inline font-mono text-xs tabular-nums text-slate-400">
-              {onlineCount} online
-            </span>
-          )}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] sm:text-xs tabular-nums text-slate-300 whitespace-nowrap">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+            <span>{onlineCount !== null ? `${onlineCount} online` : 'Connecting...'}</span>
+          </span>
 
           <button
             type="button"
             onClick={onToggleMic}
-            className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 sm:px-3.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               micEnabled
                 ? 'bg-slate-800 text-slate-100 hover:bg-slate-700'
                 : 'bg-rose-600 text-white hover:bg-rose-700'
@@ -282,9 +304,9 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
               </div>
             )}
 
-            {/* Local Self-Preview PiP (Camera always remains on until Leave) */}
+            {/* Local Self-Preview PiP */}
             <div className="absolute bottom-3 right-3 h-32 w-24 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-lg sm:h-40 sm:w-56">
-              {localStream && localStream.getVideoTracks().length > 0 ? (
+              {localStream && camEnabled && localStream.getVideoTracks().length > 0 ? (
                 <video
                   ref={localVideoRef}
                   autoPlay
@@ -296,7 +318,7 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
                 <div className="flex h-full w-full flex-col items-center justify-center p-2 text-center text-xs text-slate-400">
                   <CameraOff className="h-5 w-5 text-slate-500" aria-hidden="true" />
                   <span className="mt-1">
-                    {permissionState === 'denied' ? 'Blocked' : 'No Camera'}
+                    {!camEnabled ? 'Camera Off' : permissionState === 'denied' ? 'Blocked' : 'No Camera'}
                   </span>
                 </div>
               )}

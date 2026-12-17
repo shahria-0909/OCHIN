@@ -30,6 +30,7 @@ export function useWebRTC({
   const [micLevel, setMicLevel] = useState(0);
   const [rtcState, setRtcState] = useState<WebRtcConnectionState>('idle');
   const [micEnabled, setMicEnabled] = useState(true);
+  const [camEnabled, setCamEnabled] = useState(true);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
 
@@ -46,6 +47,8 @@ export function useWebRTC({
         'stun:stun.l.google.com:19302',
         'stun:stun1.l.google.com:19302',
         'stun:stun2.l.google.com:19302',
+        'stun:stun3.l.google.com:19302',
+        'stun:stun4.l.google.com:19302',
       ],
     },
   ]);
@@ -139,6 +142,7 @@ export function useWebRTC({
       setMicGranted(stream.getAudioTracks().length > 0);
       setCamGranted(stream.getVideoTracks().length > 0);
       setMicEnabled(true);
+      setCamEnabled(stream.getVideoTracks().length > 0);
       return stream;
     } catch (err) {
       const name = err instanceof DOMException ? err.name : '';
@@ -157,6 +161,7 @@ export function useWebRTC({
           setMicGranted(true);
           setCamGranted(false);
           setMicEnabled(true);
+          setCamEnabled(false);
           setPermissionError('Microphone access granted, but no camera was detected.');
           return audioOnly;
         } catch {
@@ -280,15 +285,13 @@ export function useWebRTC({
         }
       }
 
-      const inboundStream = new MediaStream();
+      const inboundTracks = new Map<string, MediaStreamTrack>();
       pc.ontrack = (event) => {
-        const sourceStream = event.streams[0];
-        if (sourceStream) {
-          setRemoteStream(sourceStream);
-        } else {
-          inboundStream.addTrack(event.track);
-          setRemoteStream(inboundStream);
+        const tracks = event.streams[0]?.getTracks() || [event.track];
+        for (const t of tracks) {
+          inboundTracks.set(t.id, t);
         }
+        setRemoteStream(new MediaStream(Array.from(inboundTracks.values())));
       };
 
       pc.onicecandidate = (event) => {
@@ -353,8 +356,12 @@ export function useWebRTC({
   const handlePeerReady = useCallback(async () => {
     const pc = pcRef.current;
     if (!pc || !isInitiator) return;
-    if (pc.signalingState === 'stable' && !pc.remoteDescription && pc.localDescription) {
-      // Re-send local offer cleanly in case peer missed the initial offer during setup
+    if (
+      pc.localDescription &&
+      !pc.remoteDescription &&
+      (pc.signalingState === 'have-local-offer' || pc.signalingState === 'stable')
+    ) {
+      // Re-send local offer cleanly in case peer was still initializing when first offer fired
       sendSignal({
         type: 'webrtc:offer',
         payload: pc.localDescription,
@@ -412,6 +419,16 @@ export function useWebRTC({
     setMicEnabled(next);
   }, [micEnabled]);
 
+  const toggleCam = useCallback(() => {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    const next = !camEnabled;
+    for (const track of stream.getVideoTracks()) {
+      track.enabled = next;
+    }
+    setCamEnabled(next);
+  }, [camEnabled]);
+
   return {
     permissionState,
     permissionError,
@@ -420,11 +437,13 @@ export function useWebRTC({
     micLevel,
     rtcState,
     micEnabled,
+    camEnabled,
     localStream,
     remoteStream,
     requestMedia,
     stopLocalMedia,
     toggleMic,
+    toggleCam,
     handlePeerReady,
     handleOffer,
     handleAnswer,

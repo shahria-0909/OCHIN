@@ -41,7 +41,7 @@ export default function App() {
   });
 
   const webrtc = useWebRTC({
-    enabled: session.activeMode === 'video',
+    enabled: session.activeMode === 'video' && session.isOnline && session.matchPhase !== 'error',
     roomId: session.roomId,
     isInitiator: session.isInitiator,
     sendSignal: session.sendWs,
@@ -56,10 +56,12 @@ export default function App() {
   };
 
   const handleStartChat = (mode: ChatMode) => {
+    if (!session.isOnline || !session.wsConnected) return;
     session.startChat(mode, selectedRegion, ageConfirmed);
   };
 
   const handleRequestVideoEntry = () => {
+    if (!session.isOnline || !session.wsConnected) return;
     if (webrtc.localStream) {
       handleStartChat('video');
     } else {
@@ -107,9 +109,11 @@ export default function App() {
         permissionError={webrtc.permissionError}
         rtcState={webrtc.rtcState}
         micEnabled={webrtc.micEnabled}
+        camEnabled={webrtc.camEnabled}
         micLevel={webrtc.micLevel}
         onRetryPermissions={webrtc.requestMedia}
         onToggleMic={webrtc.toggleMic}
+        onToggleCam={webrtc.toggleCam}
         onAcceptWorldwideSwitch={session.acceptWorldwideSwitch}
         onDeclineWorldwideSwitch={session.declineWorldwideSwitch}
         onSendMessage={session.sendMessage}
@@ -173,7 +177,9 @@ export default function App() {
       {activePage === 'home' ? (
         <LandingPage
           onlineCount={session.onlineCount}
+          isOnline={session.isOnline}
           wsConnected={session.wsConnected}
+          transport={session.transport}
           geo={session.geo}
           restriction={session.restriction}
           selectedRegion={selectedRegion}
