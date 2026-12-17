@@ -16,18 +16,18 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
         className="mb-8 inline-flex min-h-[40px] items-center gap-2 text-sm font-medium text-amber-300 transition-colors hover:text-amber-200 cursor-pointer"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Back to Ochin Home
+        Back to Ochinn Home
       </button>
 
       {page === 'safety' && (
         <article className="space-y-8 rounded-2xl border border-white/10 bg-[#15171F] p-6 sm:p-10">
           <header className="border-b border-white/10 pb-6">
-            <p className="text-xs font-medium text-amber-400">Ochin Safety Framework</p>
+            <p className="text-xs font-medium text-amber-400">Ochinn Safety Framework</p>
             <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
               Safety Guidelines
             </h1>
             <p className="mt-3 text-base text-slate-300">
-              Your safety comes first. Ochin is strictly for adults aged 18 and above and provides
+              Your safety comes first. Ochinn is strictly for adults aged 18 and above and provides
               instant tools to end, report, and block any interaction.
             </p>
           </header>
@@ -64,7 +64,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
           <section className="space-y-3">
             <h2 className="font-display text-xl font-semibold text-white">04. Camera &amp; Microphone Control</h2>
             <p className="text-sm leading-relaxed text-slate-300">
-              Ochin requests explicit camera and microphone permission and displays live permission
+              Ochinn requests explicit camera and microphone permission and displays live permission
               indicators at all times. You can mute your microphone or turn off your camera with one
               tap during any session, or choose Text Chat whenever you prefer not to share video.
             </p>
@@ -80,7 +80,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
               Community Guidelines
             </h1>
             <p className="mt-3 text-base text-slate-300">
-              Ochin connects people across Bangladesh and around the world. Treat every stranger with
+              Ochinn connects people across Bangladesh and around the world. Treat every stranger with
               basic human dignity.
             </p>
           </header>
@@ -88,7 +88,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
           <section className="space-y-3">
             <h2 className="font-display text-xl font-semibold text-white">Strictly Prohibited Behavior</h2>
             <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-300">
-              <li>Users under 18 years of age are strictly prohibited from using Ochin.</li>
+              <li>Users under 18 years of age are strictly prohibited from using Ochinn.</li>
               <li>Abusive slang, targeted personal insults, or harassment in Bangla, Banglish, or English.</li>
               <li>Hate speech targeting religion, ethnicity, gender, nationality, disability, or identity.</li>
               <li>Threats of violence, blackmail, doxxing, or intimidation.</li>
@@ -118,7 +118,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
               Privacy Policy
             </h1>
             <p className="mt-3 text-base text-slate-300">
-              Ochin is architected around strict ephemerality. Conversations exist only in the moment.
+              Ochinn is architected around strict ephemerality. Conversations exist only in the moment.
             </p>
           </header>
 
@@ -136,7 +136,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
             <h2 className="font-display text-xl font-semibold text-white">02. Minimum Security Metadata</h2>
             <p className="text-sm leading-relaxed text-slate-300">
               To enforce 5-minute moderation restrictions, prevent spam bots, honor user blocks, and
-              route Bangladeshi vs Worldwide matching, Ochin stores short-lived cryptographic hashes
+              route Bangladeshi vs Worldwide matching, Ochinn stores short-lived cryptographic hashes
               (HMAC-SHA256) of session identifiers and network addresses. Raw IP addresses are never
               shared with other users or stored in plain text.
             </p>
@@ -146,7 +146,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
             <h2 className="font-display text-xl font-semibold text-white">03. Peer-to-Peer WebRTC Notice</h2>
             <p className="text-sm leading-relaxed text-slate-300">
               Live video and audio run over WebRTC peer-to-peer connections using STUN/TURN
-              infrastructure. Signaling messages are relayed securely by the Ochin server solely to
+              infrastructure. Signaling messages are relayed securely by the Ochinn server solely to
               establish the call and are discarded immediately when the session ends.
             </p>
           </section>
@@ -161,7 +161,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
               Terms of Service
             </h1>
             <p className="mt-3 text-base text-slate-300">
-              By accessing or using Ochin, you agree to these Terms of Service and confirm that you
+              By accessing or using Ochinn, you agree to these Terms of Service and confirm that you
               are at least 18 years old.
             </p>
           </header>
@@ -169,7 +169,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
           <section className="space-y-3">
             <h2 className="font-display text-xl font-semibold text-white">01. Eligibility (18+ Only)</h2>
             <p className="text-sm leading-relaxed text-slate-300">
-              Ochin is strictly intended for adults aged 18 years or older. Minors are not permitted
+              Ochinn is strictly intended for adults aged 18 years or older. Minors are not permitted
               to access text or video chat rooms.
             </p>
           </section>
@@ -177,7 +177,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
           <section className="space-y-3">
             <h2 className="font-display text-xl font-semibold text-white">02. Free Access</h2>
             <p className="text-sm leading-relaxed text-slate-300">
-              All core random text and video chat features on Ochin are provided completely free of
+              All core random text and video chat features on Ochinn are provided completely free of
               charge. No registration or payment is required to use the service.
             </p>
           </section>
@@ -186,7 +186,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
             <h2 className="font-display text-xl font-semibold text-white">03. User Responsibility &amp; Moderation</h2>
             <p className="text-sm leading-relaxed text-slate-300">
               You are solely responsible for your conduct, spoken words, camera feed, and text
-              messages. Ochin reserves the right to immediately terminate sessions and enforce
+              messages. Ochinn reserves the right to immediately terminate sessions and enforce
               temporary or extended access restrictions for violations of our Community and Safety
               Guidelines.
             </p>
@@ -208,9 +208,9 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
           </header>
 
           <section className="space-y-3">
-            <h2 className="font-display text-xl font-semibold text-white">Vision Behind Ochin</h2>
+            <h2 className="font-display text-xl font-semibold text-white">Vision Behind Ochinn</h2>
             <p className="text-sm leading-relaxed text-slate-300">
-              Ochin was built to bring back simple, spontaneous one-to-one conversations online with
+              Ochinn was built to bring back simple, spontaneous one-to-one conversations online with
               modern privacy standards, dedicated Bangladeshi and Worldwide matching, and automated
               protection against abuse.
             </p>

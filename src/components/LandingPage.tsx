@@ -109,7 +109,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {/* Inner live connection aperture dot */}
             <circle cx="30.5" cy="25.5" r="4.2" fill="url(#ochinGreenLogo)" />
           </svg>
-          <span>OCHIN</span>
+          <span>OCHINN</span>
         </h1>
         <p className="mt-2.5 text-sm font-medium text-slate-300 sm:text-base">
           Talk to Strangers. Make New Connections.
@@ -191,7 +191,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             className="mt-0.5 h-4 w-4 rounded border-slate-600 bg-[#0D0E12] text-amber-400 focus:ring-amber-400"
           />
           <span className="text-xs leading-relaxed text-slate-300">
-            I confirm I am <strong className="text-white">18+</strong> and agree to Ochin’s{' '}
+            I confirm I am <strong className="text-white">18+</strong> and agree to Ochinn’s{' '}
             <button
               type="button"
               onClick={() => onNavigate('terms')}

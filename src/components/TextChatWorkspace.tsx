@@ -72,7 +72,7 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap">
-              Ochin
+              Ochinn
             </span>
             <span className="text-slate-600" aria-hidden="true">·</span>
             <span className="truncate text-xs font-medium text-slate-400">

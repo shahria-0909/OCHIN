@@ -71,7 +71,7 @@ async function classifyWithGemini(text: string): Promise<ModerationResult | null
     const interaction = await ai.interactions.create({
       model: 'gemini-4-hydrogen',
       store: false,
-      system_instruction: `You are a safety moderator for Ochin, an anonymous 18+ chat platform serving Bangladesh and global users.
+      system_instruction: `You are a safety moderator for Ochinn, an anonymous 18+ chat platform serving Bangladesh and global users.
 Analyze the single chat message in Bangla, Banglish (Romanized Bengali), or English.
 CRITICAL POLICY:
 - Do NOT penalize harmless informal slang, friendly teasing, memes, or non-targeted exclamations (e.g., "bhai osthir", "pagol naki haha", "damn that traffic sucks", "wtf that's crazy", "joss mama").
@@ -153,10 +153,10 @@ export async function moderateMessage(text: string): Promise<ModerationResult> {
         category: rule.cat,
         reason:
           rule.cat === 'threat'
-            ? 'Detected threatening or violent language violating Ochin Safety Guidelines.'
+            ? 'Detected threatening or violent language violating Ochinn Safety Guidelines.'
             : rule.cat === 'hate_speech'
               ? 'Detected severe hate speech or discriminatory slur.'
-              : 'Detected severe abusive language violating Ochin Community Guidelines.',
+              : 'Detected severe abusive language violating Ochinn Community Guidelines.',
         usedAiVerification: false,
       };
     }
@@ -236,7 +236,7 @@ export async function evaluateModerationAppeal(params: {
       return {
         approved: false,
         reviewerNotes:
-          'Appeal denied: The flagged message contained explicit severe abuse, slurs, or threatening language prohibited under Ochin Safety Guidelines.',
+          'Appeal denied: The flagged message contained explicit severe abuse, slurs, or threatening language prohibited under Ochinn Safety Guidelines.',
       };
     }
   }
@@ -246,7 +246,7 @@ export async function evaluateModerationAppeal(params: {
       const interaction = await ai.interactions.create({
         model: 'gemini-4-hydrogen',
         store: false,
-        system_instruction: `You review moderation appeals on Ochin (Bangla, Banglish, English anonymous chat).
+        system_instruction: `You review moderation appeals on Ochinn (Bangla, Banglish, English anonymous chat).
 Approve the appeal (approved=true) if the flagged phrase could reasonably be harmless friendly slang, an idiom, song lyric, or a false positive given the user's explanation, and is NOT a direct threat, hate slur, or sexual harassment.
 Deny (approved=false) if it was genuinely abusive harassment or threatening.`,
         input: JSON.stringify({

@@ -100,7 +100,7 @@ export class MatchingEngine {
             reason,
             message:
               reason === 'moderation'
-                ? 'This conversation was closed by Ochin Safety Moderation.'
+                ? 'This conversation was closed by Ochinn Safety Moderation.'
                 : reason === 'safety_action'
                   ? 'Conversation ended.'
                   : 'Stranger has disconnected from the conversation.',
@@ -122,7 +122,7 @@ export class MatchingEngine {
     if (this.hasOtherActiveSession(client.deviceHash, socketId)) {
       return {
         matched: false,
-        error: 'You already have an active Ochin chat in another tab. Please finish or close it first.',
+        error: 'You already have an active Ochinn chat in another tab. Please finish or close it first.',
       };
     }
 

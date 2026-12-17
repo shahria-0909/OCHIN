@@ -24,7 +24,7 @@ export const TopNav: React.FC<TopNavProps> = ({ activePage, onNavigate, onStartA
           onClick={() => onNavigate('home')}
           className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
         >
-          Ochin
+          Ochinn
         </button>
 
         {/* Zone 2: 5 concise single-line navigation links */}

@@ -130,7 +130,7 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
       <header className="flex items-center justify-between gap-4 border-b border-slate-800 bg-[#0F141B] px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-3 min-w-0">
           <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
-            Ochin
+            Ochinn
           </span>
           <span className="text-slate-600" aria-hidden="true">·</span>
           <span className="truncate text-xs font-medium text-slate-300">

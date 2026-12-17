@@ -62,7 +62,7 @@ export const CameraMicPermissionModal: React.FC<CameraMicPermissionModalProps> =
         </h2>
 
         <p className="mt-2.5 text-center text-sm leading-relaxed text-slate-400">
-          Ochin needs your permission to use your camera and microphone for live 1-on-1 video
+          Ochinn needs your permission to use your camera and microphone for live 1-on-1 video
           conversations. Your video and audio are never recorded or saved.
         </p>
 
