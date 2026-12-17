@@ -94,12 +94,18 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [nextConfirmOpen, setNextConfirmOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [incomingPreview, setIncomingPreview] = useState<string | null>(null);
+  const lastSeenStrangerMsgIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = localStream;
+    const el = localVideoRef.current;
+    if (el) {
+      el.srcObject = localStream;
+      if (localStream && camEnabled) {
+        el.play().catch(() => {});
+      }
     }
-  }, [localStream]);
+  }, [localStream, camEnabled]);
 
   useEffect(() => {
     const el = remoteVideoRef.current;
@@ -113,14 +119,22 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, partnerTyping]);
+    const latest = messages[messages.length - 1];
+    if (latest && latest.sender === 'stranger' && latest.id !== lastSeenStrangerMsgIdRef.current) {
+      lastSeenStrangerMsgIdRef.current = latest.id;
+      if (!mobileChatOpen) {
+        setIncomingPreview(latest.text);
+        const t = window.setTimeout(() => setIncomingPreview(null), 5000);
+        return () => window.clearTimeout(t);
+      }
+    }
+  }, [messages, partnerTyping, mobileChatOpen]);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.trim() || matchPhase !== 'matched') return;
     onSendMessage(draft);
     setDraft('');
-    onTyping(false);
   };
 
   const handleNextClick = () => {
@@ -306,15 +320,20 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
 
             {/* Local Self-Preview PiP */}
             <div className="absolute bottom-3 right-3 h-32 w-24 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-lg sm:h-40 sm:w-56">
-              {localStream && camEnabled && localStream.getVideoTracks().length > 0 ? (
+              {localStream && localStream.getVideoTracks().length > 0 && (
                 <video
                   ref={localVideoRef}
                   autoPlay
                   playsInline
                   muted
-                  className="h-full w-full -scale-x-100 object-cover"
+                  className={
+                    camEnabled
+                      ? 'h-full w-full -scale-x-100 object-cover'
+                      : 'hidden'
+                  }
                 />
-              ) : (
+              )}
+              {(!localStream || !camEnabled || localStream.getVideoTracks().length === 0) && (
                 <div className="flex h-full w-full flex-col items-center justify-center p-2 text-center text-xs text-slate-400">
                   <CameraOff className="h-5 w-5 text-slate-500" aria-hidden="true" />
                   <span className="mt-1">
@@ -446,6 +465,25 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
         </aside>
       </div>
 
+      {/* Incoming Mobile Chat Preview Banner */}
+      {incomingPreview && !mobileChatOpen && (
+        <div className="px-3 pb-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              setIncomingPreview(null);
+              setMobileChatOpen(true);
+            }}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-[#15171F]/95 px-3.5 py-2 text-left text-xs text-slate-100 shadow-lg cursor-pointer"
+          >
+            <span className="truncate">
+              <strong className="text-amber-300">Stranger:</strong> {incomingPreview}
+            </span>
+            <span className="shrink-0 font-semibold text-amber-300">Open</span>
+          </button>
+        </div>
+      )}
+
       {/* Bottom Dock: Next + Leave + Chat on left; Report / Block on right */}
       <footer className="border-t border-slate-800 bg-[#0F141B] px-3 py-2.5 sm:px-6">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
@@ -471,7 +509,10 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() => setMobileChatOpen((v) => !v)}
+              onClick={() => {
+                setIncomingPreview(null);
+                setMobileChatOpen((v) => !v);
+              }}
               className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 lg:hidden cursor-pointer ${
                 mobileChatOpen
                   ? 'border-amber-400/60 bg-slate-800 text-white'

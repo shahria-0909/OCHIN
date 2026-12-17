@@ -58,7 +58,6 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
     if (!draft.trim() || matchPhase !== 'matched') return;
     onSendMessage(draft);
     setDraft('');
-    onTyping(false);
   };
 
   const handleNextClick = () => {

@@ -153,8 +153,30 @@ async function appendOutbox(
   event: Omit<OutboxEvent, 'seq' | 'ts'>
 ): Promise<OutboxEvent> {
   const key = `rt:outbox:${roomId}:${senderId}`;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { data, etag } = await store.getWithMeta<OutboxDoc>(key);
+    const doc: OutboxDoc = data
+      ? { events: [...(data.events || [])], lastSeq: data.lastSeq || 0 }
+      : { events: [], lastSeq: 0 };
+    const nextSeq = doc.lastSeq + 1;
+    const fullEvent: OutboxEvent = {
+      ...event,
+      seq: nextSeq,
+      ts: Date.now(),
+    };
+    doc.lastSeq = nextSeq;
+    doc.events = [...doc.events.slice(-119), fullEvent];
+    const write = await store.setJSON(key, doc, etag);
+    if (write.modified) {
+      return fullEvent;
+    }
+    await new Promise((r) => setTimeout(r, 20 + Math.floor(Math.random() * 40)));
+  }
+
   const { data } = await store.getWithMeta<OutboxDoc>(key);
-  const doc: OutboxDoc = data || { events: [], lastSeq: 0 };
+  const doc: OutboxDoc = data
+    ? { events: [...(data.events || [])], lastSeq: data.lastSeq || 0 }
+    : { events: [], lastSeq: 0 };
   const nextSeq = doc.lastSeq + 1;
   const fullEvent: OutboxEvent = {
     ...event,

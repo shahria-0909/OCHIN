@@ -419,15 +419,65 @@ export function useWebRTC({
     setMicEnabled(next);
   }, [micEnabled]);
 
-  const toggleCam = useCallback(() => {
+  const toggleCam = useCallback(async () => {
     const stream = localStreamRef.current;
-    if (!stream) return;
-    const next = !camEnabled;
-    for (const track of stream.getVideoTracks()) {
-      track.enabled = next;
+    if (!stream) {
+      await requestMedia();
+      return;
     }
-    setCamEnabled(next);
-  }, [camEnabled]);
+
+    const next = !camEnabled;
+    if (!next) {
+      for (const track of stream.getVideoTracks()) {
+        track.enabled = false;
+      }
+      setCamEnabled(false);
+      return;
+    }
+
+    const liveVideoTracks = stream.getVideoTracks().filter((t) => t.readyState === 'live');
+    if (liveVideoTracks.length > 0) {
+      for (const track of liveVideoTracks) {
+        track.enabled = true;
+      }
+      setCamEnabled(true);
+      return;
+    }
+
+    // Re-acquire camera track if previous track ended or wasn't present
+    try {
+      const camStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          facingMode: 'user',
+        },
+      });
+      const newVideoTrack = camStream.getVideoTracks()[0];
+      if (newVideoTrack) {
+        const updatedStream = new MediaStream([
+          ...stream.getAudioTracks(),
+          newVideoTrack,
+        ]);
+        localStreamRef.current = updatedStream;
+        setLocalStream(updatedStream);
+        setCamGranted(true);
+        setCamEnabled(true);
+
+        const pc = pcRef.current;
+        if (pc) {
+          const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
+          if (videoSender) {
+            await videoSender.replaceTrack(newVideoTrack);
+          } else {
+            pc.addTrack(newVideoTrack, updatedStream);
+          }
+        }
+      }
+    } catch {
+      setPermissionError('Unable to re-open camera. Please check browser camera permissions.');
+    }
+  }, [camEnabled, requestMedia]);
 
   return {
     permissionState,

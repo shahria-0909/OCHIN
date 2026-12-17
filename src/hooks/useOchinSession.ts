@@ -88,6 +88,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
   const matchPhaseRef = useRef<MatchPhase>('idle');
   const activeModeRef = useRef<ChatMode | null>(null);
   const activeRegionRef = useRef<RegionMode>('bangladesh');
+  const lastTypingSentRef = useRef<{ val: boolean; at: number }>({ val: false, at: 0 });
   const pendingJoinRef = useRef<{ mode: ChatMode; region: RegionMode; ageConfirmed: boolean } | null>(null);
 
   const signalHandlerRef = useRef<SignalHandler | undefined>(signalHandler);
@@ -949,7 +950,8 @@ export function useOchinSession(signalHandler?: SignalHandler) {
   const sendMessage = useCallback(
     (text: string) => {
       const trimmed = text.trim();
-      if (!trimmed || matchPhase !== 'matched' || !navigator.onLine) return;
+      if (!trimmed || matchPhaseRef.current !== 'matched' || !navigator.onLine) return;
+      lastTypingSentRef.current = { val: false, at: Date.now() };
       if (transportRef.current === 'http') {
         const rid = roomIdRef.current;
         if (!rid) return;
@@ -965,23 +967,33 @@ export function useOchinSession(signalHandler?: SignalHandler) {
             }
             if (data.message && typeof data.message === 'object') {
               const m = data.message as EphemeralMessage;
-              setMessages((prev) => [...prev, m]);
+              setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            setChatWarning('Could not deliver message. Please check your connection and try again.');
+            window.setTimeout(() => setChatWarning(null), 4000);
+          });
         return;
       }
       sendWs({ type: 'chat:message', text: trimmed });
     },
-    [clearConversationState, matchPhase, postRt, sendWs]
+    [clearConversationState, postRt, sendWs]
   );
 
   const sendTyping = useCallback(
     (isTyping: boolean) => {
-      if (matchPhase !== 'matched' || !navigator.onLine) return;
+      if (matchPhaseRef.current !== 'matched' || !navigator.onLine) return;
+      if (transportRef.current === 'http') {
+        const now = Date.now();
+        if (lastTypingSentRef.current.val === isTyping && now - lastTypingSentRef.current.at < 2000) {
+          return;
+        }
+        lastTypingSentRef.current = { val: isTyping, at: now };
+      }
       sendWs({ type: 'chat:typing', isTyping });
     },
-    [matchPhase, sendWs]
+    [sendWs]
   );
 
   const blockStranger = useCallback(() => {
