@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiUrl, buildWsUrl } from '../config/api';
 import type {
   ChatMode,
   EphemeralMessage,
@@ -10,10 +11,16 @@ import type {
 } from '../types/ochin';
 
 interface SignalHandler {
+  onPeerReady?: () => void;
   onOffer: (sdp: RTCSessionDescriptionInit) => void;
   onAnswer: (sdp: RTCSessionDescriptionInit) => void;
   onIceCandidate: (candidate: RTCIceCandidateInit) => void;
   onRoomClosed: () => void;
+}
+
+export interface WorldwideSuggestion {
+  message: string;
+  worldwideWaitingCount: number;
 }
 
 export function useOchinSession(signalHandler?: SignalHandler) {
@@ -27,6 +34,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
   const [activeRegion, setActiveRegion] = useState<RegionMode>('bangladesh');
   const [matchPhase, setMatchPhase] = useState<MatchPhase>('idle');
   const [statusMessage, setStatusMessage] = useState<string>('');
+  const [worldwideSuggestion, setWorldwideSuggestion] = useState<WorldwideSuggestion | null>(null);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [isInitiator, setIsInitiator] = useState(false);
   const [partnerTyping, setPartnerTyping] = useState(false);
@@ -43,11 +51,11 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     setMessages([]);
     setPartnerTyping(false);
     setChatWarning(null);
+    setWorldwideSuggestion(null);
     setRoomId(null);
     setIsInitiator(false);
   }, []);
 
-  // Countdown tick for active 5-minute server moderation restriction
   useEffect(() => {
     if (!restriction) {
       setRemainingSeconds(0);
@@ -83,8 +91,9 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     async function init() {
       try {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const res = await fetch('/api/session/bootstrap', {
+        const res = await fetch(apiUrl('/api/session/bootstrap'), {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ timezone: tz }),
         });
@@ -99,7 +108,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
           }
         }
       } catch {
-        // WebSocket will still sync initial state when connected
+        // WebSocket will sync initial state when connected
       }
 
       if (!disposed) {
@@ -109,17 +118,12 @@ export function useOchinSession(signalHandler?: SignalHandler) {
 
     function connectSocket() {
       if (disposed) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || '');
       const tokenParam = deviceTokenRef.current
         ? `&deviceId=${encodeURIComponent(deviceTokenRef.current)}`
         : '';
-      // Support external WebSocket signaling URL when frontend is hosted on Netlify
-      const wsBase = import.meta.env.VITE_WS_URL
-        ? `${import.meta.env.VITE_WS_URL.replace(/\/$/, '')}/ws`
-        : `${protocol}//${window.location.host}/ws`;
 
-      const ws = new WebSocket(`${wsBase}?tz=${tz}${tokenParam}`);
+      const ws = new WebSocket(buildWsUrl(`tz=${tz}${tokenParam}`));
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -152,8 +156,23 @@ export function useOchinSession(signalHandler?: SignalHandler) {
 
           case 'match:searching': {
             clearConversationState();
+            if (data.region === 'worldwide' || data.region === 'bangladesh') {
+              setActiveRegion(data.region);
+            }
             setMatchPhase('searching');
             setStatusMessage('Looking for a stranger to chat with...');
+            break;
+          }
+
+          case 'match:suggest_worldwide': {
+            setWorldwideSuggestion({
+              message:
+                typeof data.message === 'string'
+                  ? data.message
+                  : 'No users are available in Bangladesh mode right now. Would you like to switch to Worldwide?',
+              worldwideWaitingCount:
+                typeof data.worldwideWaitingCount === 'number' ? data.worldwideWaitingCount : 0,
+            });
             break;
           }
 
@@ -168,6 +187,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
           }
 
           case 'match:timeout': {
+            setWorldwideSuggestion(null);
             setMatchPhase('timeout');
             setStatusMessage(
               typeof data.message === 'string'
@@ -179,6 +199,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
 
           case 'match:error':
           case 'error': {
+            setWorldwideSuggestion(null);
             setMatchPhase('error');
             setStatusMessage(typeof data.message === 'string' ? data.message : 'Unable to start chat.');
             break;
@@ -186,6 +207,9 @@ export function useOchinSession(signalHandler?: SignalHandler) {
 
           case 'match:found': {
             clearConversationState();
+            if (data.region === 'worldwide' || data.region === 'bangladesh') {
+              setActiveRegion(data.region);
+            }
             setRoomId(typeof data.roomId === 'string' ? data.roomId : null);
             setIsInitiator(Boolean(data.initiator));
             setMatchPhase('matched');
@@ -196,6 +220,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
           case 'session:ended': {
             signalHandlerRef.current?.onRoomClosed();
             setPartnerTyping(false);
+            setWorldwideSuggestion(null);
             setRoomId(null);
             setIsInitiator(false);
             setMatchPhase('ended');
@@ -267,6 +292,11 @@ export function useOchinSession(signalHandler?: SignalHandler) {
             break;
           }
 
+          case 'webrtc:ready': {
+            signalHandlerRef.current?.onPeerReady?.();
+            break;
+          }
+
           case 'webrtc:offer': {
             if (data.payload) {
               signalHandlerRef.current?.onOffer(data.payload as RTCSessionDescriptionInit);
@@ -329,6 +359,17 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     [clearConversationState, restriction, sendWs]
   );
 
+  const acceptWorldwideSwitch = useCallback(() => {
+    setWorldwideSuggestion(null);
+    setActiveRegion('worldwide');
+    setStatusMessage('Switching to Worldwide matching...');
+    sendWs({ type: 'queue:switch_worldwide' });
+  }, [sendWs]);
+
+  const declineWorldwideSwitch = useCallback(() => {
+    setWorldwideSuggestion(null);
+  }, []);
+
   const confirmNextStranger = useCallback(() => {
     signalHandlerRef.current?.onRoomClosed();
     clearConversationState();
@@ -386,8 +427,9 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     async (explanation: string): Promise<{ ok: boolean; message: string; restored: boolean }> => {
       if (!restriction) return { ok: false, message: 'No active restriction.', restored: false };
       try {
-        const res = await fetch('/api/moderation/appeal', {
+        const res = await fetch(apiUrl('/api/moderation/appeal'), {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             restrictionId: restriction.id,
@@ -433,6 +475,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     activeRegion,
     matchPhase,
     statusMessage,
+    worldwideSuggestion,
     roomId,
     isInitiator,
     partnerTyping,
@@ -440,6 +483,8 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     chatWarning,
     sendWs,
     startChat,
+    acceptWorldwideSwitch,
+    declineWorldwideSwitch,
     confirmNextStranger,
     leaveConversation,
     sendMessage,

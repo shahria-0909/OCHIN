@@ -42,14 +42,19 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
     }
   };
 
+  // Run fast 1.5s interval for responsive queue suggestions & heartbeat
+  let pingCounter = 0;
   const interval = setInterval(() => {
     matchingEngine.checkQueueTimeouts();
-    for (const client of matchingEngine.clients.values()) {
-      if (client.ws.readyState === WebSocket.OPEN) {
-        client.ws.ping();
+    pingCounter++;
+    if (pingCounter % 10 === 0) {
+      for (const client of matchingEngine.clients.values()) {
+        if (client.ws.readyState === WebSocket.OPEN) {
+          client.ws.ping();
+        }
       }
     }
-  }, 3000);
+  }, 1500);
 
   wss.on('close', () => clearInterval(interval));
 
@@ -77,13 +82,13 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
       region: null,
       roomId: null,
       queueJoinedAt: null,
+      worldwideSuggested: false,
       recentPeers: [],
       messageTimestamps: [],
       lastMessageText: '',
       duplicateCount: 0,
     });
 
-    // Immediately inform client of real online count and any active restriction
     const activeRestriction = getActiveRestriction(deviceHash, ipHash);
     ws.send(
       JSON.stringify({
@@ -118,11 +123,17 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
 
       const type = typeof msg.type === 'string' ? msg.type : '';
 
-      // Server-side restriction check on all active chat/queue actions
       const restriction = getActiveRestriction(client.deviceHash, client.ipHash);
       if (
         restriction &&
-        ['queue:join', 'chat:message', 'webrtc:offer', 'webrtc:answer', 'webrtc:ice-candidate'].includes(type)
+        [
+          'queue:join',
+          'queue:switch_worldwide',
+          'chat:message',
+          'webrtc:offer',
+          'webrtc:answer',
+          'webrtc:ice-candidate',
+        ].includes(type)
       ) {
         if (client.roomId) {
           matchingEngine.teardownRoom(client.roomId, 'moderation', socketId);
@@ -172,8 +183,7 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
             return;
           }
 
-          // Rate-limit queue spam / automated bot churning
-          if (!checkAndRecordRateLimit(client.deviceHash, 'queue_join', 25, 60_000)) {
+          if (!checkAndRecordRateLimit(client.deviceHash, 'queue_join', 30, 60_000)) {
             ws.send(
               JSON.stringify({
                 type: 'error',
@@ -187,20 +197,31 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
           client.ageConfirmed = true;
           const result = matchingEngine.enqueueAndMatch(socketId, mode as ChatMode, region as RegionMode);
           if (result.error) {
-            ws.send(
-              JSON.stringify({
-                type: 'match:error',
-                message: result.error,
-              })
-            );
+            ws.send(JSON.stringify({ type: 'match:error', message: result.error }));
           } else if (!result.matched) {
-            ws.send(
-              JSON.stringify({
-                type: 'match:searching',
-                mode,
-                region,
-              })
-            );
+            ws.send(JSON.stringify({ type: 'match:searching', mode, region }));
+            if (result.suggestWorldwide) {
+              ws.send(
+                JSON.stringify({
+                  type: 'match:suggest_worldwide',
+                  worldwideWaitingCount: result.worldwideWaitingCount ?? 1,
+                  message:
+                    'No users are available in Bangladesh mode right now. Would you like to switch to Worldwide to connect with someone right away?',
+                })
+              );
+            }
+          }
+          break;
+        }
+
+        case 'queue:switch_worldwide': {
+          if (!client.ageConfirmed) return;
+          const mode = client.mode || 'video';
+          const result = matchingEngine.switchToWorldwide(socketId);
+          if (result.error) {
+            ws.send(JSON.stringify({ type: 'match:error', message: result.error }));
+          } else if (!result.matched) {
+            ws.send(JSON.stringify({ type: 'match:searching', mode, region: 'worldwide' }));
           }
           break;
         }
@@ -230,6 +251,16 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
             ws.send(JSON.stringify({ type: 'match:error', message: result.error }));
           } else if (!result.matched) {
             ws.send(JSON.stringify({ type: 'match:searching', mode, region }));
+            if (result.suggestWorldwide) {
+              ws.send(
+                JSON.stringify({
+                  type: 'match:suggest_worldwide',
+                  worldwideWaitingCount: result.worldwideWaitingCount ?? 1,
+                  message:
+                    'No users are available in Bangladesh mode right now. Would you like to switch to Worldwide to connect with someone right away?',
+                })
+              );
+            }
           }
           break;
         }
@@ -263,7 +294,6 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
           const text = typeof msg.text === 'string' ? msg.text.trim() : '';
           if (!text || text.length > 1000) return;
 
-          // Basic bot & spam detection (message velocity + repeated identical spam)
           const now = Date.now();
           client.messageTimestamps = client.messageTimestamps.filter((t) => now - t < 10_000);
           client.messageTimestamps.push(now);
@@ -294,7 +324,6 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
             return;
           }
 
-          // Context-aware Bangla, Banglish & English automated moderation
           const mod = await moderateMessage(text);
           if (mod.shouldPenalize) {
             const roomId = client.roomId;
@@ -327,7 +356,6 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
           const messageId = crypto.randomUUID();
           const sentAt = Date.now();
 
-          // Deliver transiently in memory only — NEVER saved to database or logs
           if (partner.ws.readyState === WebSocket.OPEN) {
             partner.ws.send(
               JSON.stringify({
@@ -352,6 +380,7 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
           break;
         }
 
+        case 'webrtc:ready':
         case 'webrtc:offer':
         case 'webrtc:answer':
         case 'webrtc:ice-candidate': {
@@ -412,7 +441,6 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
           }
 
           if (partner) {
-            // Also block pair so reporter never gets matched back with the reported user
             blockUserPair(client.deviceHash, partner.deviceHash);
             const reportRes = createAbuseReport({
               reporterHash: client.deviceHash,
@@ -423,9 +451,6 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
               corroborated: false,
             });
 
-            // Anti-weaponization guard:
-            // A single uncorroborated report disconnects & blocks immediately,
-            // but only multiple independent reporters (>=3 distinct users in 30m) trigger an automatic cooldown.
             if (reportRes.recentDistinctReporters >= 3) {
               const autoRestriction = createRestriction({
                 deviceHash: partner.deviceHash,

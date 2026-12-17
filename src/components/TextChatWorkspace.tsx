@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Ban, Flag, LogOut, RefreshCw, Send, SkipForward } from 'lucide-react';
+import { Ban, Flag, Globe, LogOut, RefreshCw, Send, SkipForward } from 'lucide-react';
+import type { WorldwideSuggestion } from '../hooks/useOchinSession';
 import type { EphemeralMessage, MatchPhase, RegionMode, ReportCategory } from '../types/ochin';
 import { ConfirmNextModal } from './ConfirmNextModal';
 import { ReportModal } from './ReportModal';
@@ -8,10 +9,13 @@ interface TextChatWorkspaceProps {
   region: RegionMode;
   matchPhase: MatchPhase;
   statusMessage: string;
+  worldwideSuggestion: WorldwideSuggestion | null;
   onlineCount: number | null;
   messages: EphemeralMessage[];
   partnerTyping: boolean;
   chatWarning: string | null;
+  onAcceptWorldwideSwitch: () => void;
+  onDeclineWorldwideSwitch: () => void;
   onSendMessage: (text: string) => void;
   onTyping: (isTyping: boolean) => void;
   onConfirmNext: () => void;
@@ -25,10 +29,13 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
   region,
   matchPhase,
   statusMessage,
+  worldwideSuggestion,
   onlineCount,
   messages,
   partnerTyping,
   chatWarning,
+  onAcceptWorldwideSwitch,
+  onDeclineWorldwideSwitch,
   onSendMessage,
   onTyping,
   onConfirmNext,
@@ -76,7 +83,7 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
             </span>
             <span className="text-slate-600" aria-hidden="true">·</span>
             <span className="truncate text-xs font-medium text-slate-400">
-              {region === 'bangladesh' ? 'Bangladeshi Text Chat' : 'Worldwide Text Chat'}
+              {region === 'bangladesh' ? 'Bangladesh' : 'Worldwide'}
             </span>
           </div>
 
@@ -122,6 +129,38 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
                   Searching for Stranger
                 </h2>
                 <p className="mt-1.5 max-w-sm text-sm text-slate-400">{statusMessage}</p>
+
+                {worldwideSuggestion && (
+                  <div className="mt-6 w-full max-w-md rounded-2xl border border-amber-500/40 bg-[#11131A] p-5 text-left">
+                    <div className="flex items-start gap-3">
+                      <Globe className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
+                      <div>
+                        <h3 className="font-display text-base font-semibold text-white">
+                          No Bangladesh users available right now
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                          {worldwideSuggestion.message}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={onAcceptWorldwideSwitch}
+                        className="min-h-[42px] rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-300 cursor-pointer"
+                      >
+                        Switch to Worldwide
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onDeclineWorldwideSwitch}
+                        className="min-h-[42px] rounded-xl border border-white/15 bg-[#1A1C26] px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-[#232634] cursor-pointer"
+                      >
+                        Keep Waiting (Bangladesh)
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -241,6 +280,25 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleNextClick}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-1.5 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                  Next
+                </button>
+                <button
+                  type="button"
+                  onClick={onLeave}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/10 bg-[#1A1C26] px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-[#232634] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  Leave
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
                 {matchPhase === 'matched' && (
                   <>
                     <button
@@ -261,25 +319,6 @@ export const TextChatWorkspace: React.FC<TextChatWorkspaceProps> = ({
                     </button>
                   </>
                 )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleNextClick}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-1.5 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                  Next
-                </button>
-                <button
-                  type="button"
-                  onClick={onLeave}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/10 bg-[#1A1C26] px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-[#232634] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  Leave Conversation
-                </button>
               </div>
             </div>
           </div>

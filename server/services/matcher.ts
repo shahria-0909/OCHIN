@@ -18,6 +18,7 @@ export interface ConnectedClient {
   region: RegionMode | null;
   roomId: string | null;
   queueJoinedAt: number | null;
+  worldwideSuggested: boolean;
   recentPeers: string[];
   messageTimestamps: number[];
   lastMessageText: string;
@@ -73,6 +74,7 @@ export class MatchingEngine {
     if (client && client.status === 'searching') {
       client.status = 'idle';
       client.queueJoinedAt = null;
+      client.worldwideSuggested = false;
     }
   }
 
@@ -110,11 +112,30 @@ export class MatchingEngine {
     }
   }
 
+  private countEligibleInQueue(client: ConnectedClient, mode: ChatMode, region: RegionMode): number {
+    const queue = this.queues[this.getQueueKey(mode, region)] || [];
+    let count = 0;
+    for (const cid of queue) {
+      const cand = this.clients.get(cid);
+      if (
+        cand &&
+        cand.ws.readyState === cand.ws.OPEN &&
+        cand.status === 'searching' &&
+        cand.socketId !== client.socketId &&
+        cand.deviceHash !== client.deviceHash &&
+        !isPairBlocked(client.deviceHash, cand.deviceHash)
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }
+
   public enqueueAndMatch(
     socketId: string,
     mode: ChatMode,
     region: RegionMode
-  ): { matched: boolean; error?: string } {
+  ): { matched: boolean; error?: string; suggestWorldwide?: boolean; worldwideWaitingCount?: number } {
     const client = this.clients.get(socketId);
     if (!client) return { matched: false, error: 'Session not found.' };
 
@@ -131,7 +152,7 @@ export class MatchingEngine {
       return {
         matched: false,
         error:
-          'Bangladeshi mode is strictly for users located in Bangladesh. Please select Worldwide mode instead.',
+          'Bangladesh mode is strictly for users located in Bangladesh. Please select Worldwide mode instead.',
       };
     }
 
@@ -145,6 +166,7 @@ export class MatchingEngine {
     client.region = region;
     client.status = 'searching';
     client.queueJoinedAt = Date.now();
+    client.worldwideSuggested = false;
 
     const queueKey = this.getQueueKey(mode, region);
     const queue = this.queues[queueKey];
@@ -202,7 +224,7 @@ export class MatchingEngine {
         roomId,
         mode,
         region,
-        initiatorSocketId: partner.socketId, // Waiting peer initiates WebRTC offer deterministically
+        initiatorSocketId: partner.socketId,
         peerA: partner.socketId,
         peerB: client.socketId,
         createdAt: Date.now(),
@@ -212,11 +234,13 @@ export class MatchingEngine {
       partner.status = 'matched';
       partner.roomId = roomId;
       partner.queueJoinedAt = null;
+      partner.worldwideSuggested = false;
       partner.recentPeers = [client.deviceHash, ...partner.recentPeers].slice(0, 5);
 
       client.status = 'matched';
       client.roomId = roomId;
       client.queueJoinedAt = null;
+      client.worldwideSuggested = false;
       client.recentPeers = [partner.deviceHash, ...client.recentPeers].slice(0, 5);
 
       upsertEphemeralSession({
@@ -258,7 +282,29 @@ export class MatchingEngine {
 
     // No match yet: place in server queue
     queue.push(socketId);
+
+    // If user searched Bangladeshi mode, check if Worldwide has waiting peers right now
+    // so we can promptly ask if they'd like to switch when nobody is in Bangladesh queue.
+    if (region === 'bangladesh') {
+      const worldwideWaitingCount = this.countEligibleInQueue(client, mode, 'worldwide');
+      if (worldwideWaitingCount > 0) {
+        client.worldwideSuggested = true;
+        return {
+          matched: false,
+          suggestWorldwide: true,
+          worldwideWaitingCount,
+        };
+      }
+    }
+
     return { matched: false };
+  }
+
+  public switchToWorldwide(socketId: string): { matched: boolean; error?: string } {
+    const client = this.clients.get(socketId);
+    if (!client) return { matched: false, error: 'Session not found.' };
+    const mode = client.mode || 'video';
+    return this.enqueueAndMatch(socketId, mode, 'worldwide');
   }
 
   public getPartner(socketId: string): ConnectedClient | null {
@@ -281,21 +327,44 @@ export class MatchingEngine {
         }
         const waitedMs = client.queueJoinedAt ? now - client.queueJoinedAt : 0;
 
+        // If searching in Bangladeshi mode for >= 4 seconds without a match, ask the user
+        // whether they want to switch to Worldwide mode!
+        if (
+          client.region === 'bangladesh' &&
+          !client.worldwideSuggested &&
+          waitedMs >= 4_000
+        ) {
+          client.worldwideSuggested = true;
+          const worldwideWaitingCount = this.countEligibleInQueue(
+            client,
+            client.mode || 'video',
+            'worldwide'
+          );
+          client.ws.send(
+            JSON.stringify({
+              type: 'match:suggest_worldwide',
+              worldwideWaitingCount,
+              message:
+                'No users are available in Bangladesh mode right now. Would you like to switch to Worldwide to connect with strangers globally?',
+            })
+          );
+        }
+
         if (waitedMs >= 60_000) {
-          // Hard timeout at 60s so users never stay stuck on an infinite searching screen
           client.status = 'idle';
           client.queueJoinedAt = null;
+          client.worldwideSuggested = false;
           client.ws.send(
             JSON.stringify({
               type: 'match:timeout',
               message:
-                'No stranger is available in this mode right now. You can retry or switch between Bangladeshi and Worldwide modes.',
+                'No stranger is available in this mode right now. You can retry or switch between Bangladesh and Worldwide modes.',
             })
           );
           continue;
         }
 
-        if (waitedMs >= 18_000 && waitedMs < 21_000) {
+        if (waitedMs >= 18_000 && waitedMs < 20_000) {
           client.ws.send(
             JSON.stringify({
               type: 'match:waiting_extended',

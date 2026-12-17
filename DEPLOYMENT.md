@@ -1,7 +1,7 @@
-# Ochin Deployment Guide
+# Ochinn Deployment Guide (Netlify + Node.js Signaling Backend)
 
-Ochin uses a split-capable architecture:
-1. **Frontend (Static SPA)**: Deployable to **Netlify** (`dist/`).
+Ochinn uses a split-capable architecture designed for Netlify frontend hosting:
+1. **Frontend (Static SPA)**: Deployable directly to **Netlify** (`npm run build` -> `dist/`).
 2. **Backend (Express + WebSocket Signaling + SQLite)**: Deployable to any persistent Node.js 22+ host supporting WebSockets (Render, Fly.io, Railway, or Google Cloud Run).
 
 ---
@@ -22,6 +22,7 @@ WebRTC signaling and real-time random matching require persistent WebSocket conn
 | --- | --- | --- |
 | `PORT` | Yes | Port for HTTP + WebSocket server (default `3000`) |
 | `APP_URL` | Yes | Public backend URL |
+| `ALLOWED_ORIGINS` | Recommended | Your Netlify URL (e.g. `https://your-site.netlify.app`) |
 | `GEMINI_API_KEY` | Optional | Server-side Gemini API key for contextual Bangla/Banglish/English moderation |
 | `STUN_URLS` | Recommended | Comma-separated STUN URLs (default Google public STUN) |
 | `TURN_URLS` | Recommended (Prod) | Comma-separated TURN server URLs (e.g. metered/coturn) for strict symmetric NATs |
@@ -29,15 +30,14 @@ WebRTC signaling and real-time random matching require persistent WebSocket conn
 | `TURN_CREDENTIAL` | If TURN used | TURN credential |
 | `SQLITE_PATH` | Optional | Path to SQLite DB (default `./data/ochin.db`) |
 
-> **GeoIP Note**: Behind Cloudflare (`CF-IPCountry`), Cloud Run, or Nginx (`X-Country-Code`), Ochin automatically reads country headers to verify **Bangladeshi (`BD`)** vs **Worldwide** eligibility server-side.
-
 ---
 
 ## 2. Deploying the Frontend on Netlify
 
 1. Connect your repository to **Netlify**.
-2. Set the **Build command** to `npm run build` and **Publish directory** to `dist`.
-3. In `netlify.toml`, replace `https://YOUR_OCHIN_BACKEND_HOST` with your deployed backend HTTPS origin so `/api/*` proxies cleanly.
-4. Set the Netlify environment variable:
-   - `VITE_WS_URL`: `wss://your-ochin-backend-host`
-5. Deploy! The `Permissions-Policy: camera=(self), microphone=(self)` header in `netlify.toml` ensures WebRTC camera/microphone permissions work cleanly in browsers.
+2. Build settings are pre-configured in `netlify.toml` (`npm run build`, publish `dist`).
+3. In Netlify **Site configuration -> Environment variables**, set:
+   - `VITE_API_URL`: `https://your-ochinn-backend-host`
+   - `VITE_WS_URL`: `wss://your-ochinn-backend-host`
+   *(Alternatively, replace `YOUR_OCHINN_BACKEND_HOST` inside `netlify.toml` if you prefer same-origin `/api/*` proxying.)*
+4. Deploy! `netlify.toml` automatically sets `Permissions-Policy = "camera=(self), microphone=(self)"` so WebRTC camera and microphone permissions work properly in production.

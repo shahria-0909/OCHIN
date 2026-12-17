@@ -12,11 +12,31 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
 
-  // Periodic cleanup of expired ephemeral sessions, rate-limit windows, and expired blocks
+  // Support cross-origin requests from Netlify frontend deployments
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && (allowedOrigins.includes(origin) || origin.endsWith('.netlify.app'))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   cleanupExpiredEphemeralData();
   setInterval(cleanupExpiredEphemeralData, 5 * 60 * 1000);
 
-  // API routes
   app.use('/api', createApiRouter());
 
   const httpServer = http.createServer(app);
@@ -40,11 +60,11 @@ async function startServer() {
 
   const PORT = Number(process.env.PORT || 3000);
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Ochin server listening on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`);
+    console.log(`Ochinn server listening on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start Ochin server:', err);
+  console.error('Failed to start Ochinn server:', err);
   process.exit(1);
 });

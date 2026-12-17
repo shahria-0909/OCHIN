@@ -5,16 +5,16 @@
 [functions]
   directory = "netlify/functions"
 
-# Proxy REST API requests to your deployed Node.js signaling backend
-# Replace BACKEND_ORIGIN with your Render, Fly.io, Railway, or Cloud Run URL
 [[redirects]]
   from = "/api/edge-health"
   to = "/.netlify/functions/health"
   status = 200
 
+# Optional proxy fallback if VITE_API_URL is not set in Netlify environment variables
+# Replace YOUR_OCHINN_BACKEND_HOST with your Node.js server URL (e.g. ochinn-server.onrender.com)
 [[redirects]]
   from = "/api/*"
-  to = "https://YOUR_OCHIN_BACKEND_HOST/api/:splat"
+  to = "https://YOUR_OCHINN_BACKEND_HOST/api/:splat"
   status = 200
   force = true
 

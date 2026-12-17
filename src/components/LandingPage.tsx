@@ -150,7 +150,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             }`}
           >
             <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Bangladeshi</span>
+            <span>Bangladesh</span>
           </button>
 
           <button

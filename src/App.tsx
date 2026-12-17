@@ -19,11 +19,13 @@ export default function App() {
   const selectorRef = useRef<HTMLDivElement | null>(null);
 
   const rtcCallbacksRef = useRef<{
+    handlePeerReady: () => void;
     handleOffer: (sdp: RTCSessionDescriptionInit) => void;
     handleAnswer: (sdp: RTCSessionDescriptionInit) => void;
     handleIceCandidate: (cand: RTCIceCandidateInit) => void;
     destroyPeerConnection: () => void;
   }>({
+    handlePeerReady: () => {},
     handleOffer: () => {},
     handleAnswer: () => {},
     handleIceCandidate: () => {},
@@ -31,6 +33,7 @@ export default function App() {
   });
 
   const session = useOchinSession({
+    onPeerReady: () => rtcCallbacksRef.current.handlePeerReady(),
     onOffer: (sdp) => rtcCallbacksRef.current.handleOffer(sdp),
     onAnswer: (sdp) => rtcCallbacksRef.current.handleAnswer(sdp),
     onIceCandidate: (cand) => rtcCallbacksRef.current.handleIceCandidate(cand),
@@ -45,6 +48,7 @@ export default function App() {
   });
 
   rtcCallbacksRef.current = {
+    handlePeerReady: webrtc.handlePeerReady,
     handleOffer: webrtc.handleOffer,
     handleAnswer: webrtc.handleAnswer,
     handleIceCandidate: webrtc.handleIceCandidate,
@@ -92,6 +96,7 @@ export default function App() {
         region={session.activeRegion}
         matchPhase={session.matchPhase}
         statusMessage={session.statusMessage}
+        worldwideSuggestion={session.worldwideSuggestion}
         onlineCount={session.onlineCount}
         messages={session.messages}
         partnerTyping={session.partnerTyping}
@@ -102,11 +107,11 @@ export default function App() {
         permissionError={webrtc.permissionError}
         rtcState={webrtc.rtcState}
         micEnabled={webrtc.micEnabled}
-        camEnabled={webrtc.camEnabled}
         micLevel={webrtc.micLevel}
         onRetryPermissions={webrtc.requestMedia}
         onToggleMic={webrtc.toggleMic}
-        onToggleCam={webrtc.toggleCamera}
+        onAcceptWorldwideSwitch={session.acceptWorldwideSwitch}
+        onDeclineWorldwideSwitch={session.declineWorldwideSwitch}
         onSendMessage={session.sendMessage}
         onTyping={session.sendTyping}
         onConfirmNext={session.confirmNextStranger}
@@ -124,10 +129,13 @@ export default function App() {
         region={session.activeRegion}
         matchPhase={session.matchPhase}
         statusMessage={session.statusMessage}
+        worldwideSuggestion={session.worldwideSuggestion}
         onlineCount={session.onlineCount}
         messages={session.messages}
         partnerTyping={session.partnerTyping}
         chatWarning={session.chatWarning}
+        onAcceptWorldwideSwitch={session.acceptWorldwideSwitch}
+        onDeclineWorldwideSwitch={session.declineWorldwideSwitch}
         onSendMessage={session.sendMessage}
         onTyping={session.sendTyping}
         onConfirmNext={session.confirmNextStranger}

@@ -136,7 +136,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
             <h2 className="font-display text-xl font-semibold text-white">02. Minimum Security Metadata</h2>
             <p className="text-sm leading-relaxed text-slate-300">
               To enforce 5-minute moderation restrictions, prevent spam bots, honor user blocks, and
-              route Bangladeshi vs Worldwide matching, Ochinn stores short-lived cryptographic hashes
+              route Bangladesh vs Worldwide matching, Ochinn stores short-lived cryptographic hashes
               (HMAC-SHA256) of session identifiers and network addresses. Raw IP addresses are never
               shared with other users or stored in plain text.
             </p>
@@ -211,7 +211,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({ page, onBack }) => {
             <h2 className="font-display text-xl font-semibold text-white">Vision Behind Ochinn</h2>
             <p className="text-sm leading-relaxed text-slate-300">
               Ochinn was built to bring back simple, spontaneous one-to-one conversations online with
-              modern privacy standards, dedicated Bangladeshi and Worldwide matching, and automated
+              modern privacy standards, dedicated Bangladesh and Worldwide matching, and automated
               protection against abuse.
             </p>
           </section>
