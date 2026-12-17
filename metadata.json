@@ -1,0 +1,6 @@
+{
+  "name": "Ochin",
+  "description": "Anonymous 1-on-1 random video and text chat platform for adults 18+ with Bangladeshi and Worldwide matching.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
