@@ -22,7 +22,7 @@ import type {
   ReportCategory,
 } from '../types/ochin';
 import type { WorldwideSuggestion } from '../hooks/useOchinSession';
-import type { MediaPermissionState, WebRtcConnectionState } from '../hooks/useWebRTC';
+import type { MediaPermissionState, WebRtcConnectionState, WebRtcPhase } from '../hooks/useWebRTC';
 import { ConfirmNextModal } from './ConfirmNextModal';
 import { ReportModal } from './ReportModal';
 
@@ -43,6 +43,7 @@ interface VideoChatWorkspaceProps {
   permissionState: MediaPermissionState;
   permissionError: string | null;
   rtcState: WebRtcConnectionState;
+  connectionPhase: WebRtcPhase;
   connectionSlow: boolean;
   micEnabled: boolean;
   camEnabled: boolean;
@@ -79,6 +80,7 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   permissionState,
   permissionError,
   rtcState,
+  connectionPhase,
   connectionSlow,
   micEnabled,
   camEnabled,
@@ -213,6 +215,9 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   const isConnected = matchPhase === 'matched' && rtcState === 'connected';
   const showRemoteVideo =
     matchPhase === 'matched' && remoteHasVideo && (remoteHasFrame || rtcState === 'connected');
+  const isInAppBrowser =
+    typeof navigator !== 'undefined' &&
+    /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|MicroMessenger/i.test(navigator.userAgent || '');
 
   return (
     <div className="flex h-[100dvh] flex-col bg-[#0B0F14] text-slate-100">
@@ -375,12 +380,21 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
                     <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
                     <p className="mt-4 text-sm font-medium text-slate-200">
                       {connectionSlow || rtcState === 'failed'
-                        ? 'Video is taking longer than expected. Retrying connection...'
+                        ? connectionPhase === 'signaling'
+                          ? 'Waiting for stranger’s video signal...'
+                          : 'Video is taking longer than expected. Retrying connection...'
                         : 'Establishing encrypted peer-to-peer video...'}
                     </p>
-                    {(connectionSlow || rtcState === 'failed') && !hasTurnServer && (
-                      <p className="mt-2 max-w-sm text-xs leading-relaxed text-amber-200/80">
-                        Direct video is blocked between these networks (strict WiFi or mobile data NAT). A TURN relay server is needed for reliable connections across different networks.
+                    {(connectionSlow || rtcState === 'failed') &&
+                      !hasTurnServer &&
+                      connectionPhase !== 'signaling' && (
+                        <p className="mt-2 max-w-sm text-xs leading-relaxed text-amber-200/80">
+                          Direct video is blocked between these networks (strict WiFi or mobile data NAT). A TURN relay server is needed for reliable connections across different networks.
+                        </p>
+                      )}
+                    {(connectionSlow || rtcState === 'failed') && isInAppBrowser && (
+                      <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-300">
+                        You appear to be inside Messenger or an in-app browser, which can restrict live video. Tap the menu (•••) and open in Chrome or Safari.
                       </p>
                     )}
                     {(connectionSlow || rtcState === 'failed') && (

@@ -12,9 +12,9 @@ import type {
 
 interface SignalHandler {
   onPeerReady?: () => void;
-  onOffer: (sdp: RTCSessionDescriptionInit) => void;
-  onAnswer: (sdp: RTCSessionDescriptionInit) => void;
-  onIceCandidate: (candidate: RTCIceCandidateInit) => void;
+  onOffer: (sdp: RTCSessionDescriptionInit, roomId?: string) => void;
+  onAnswer: (sdp: RTCSessionDescriptionInit, roomId?: string) => void;
+  onIceCandidate: (candidate: RTCIceCandidateInit, roomId?: string) => void;
   onRoomClosed: () => void;
 }
 
@@ -658,21 +658,30 @@ export function useOchinSession(signalHandler?: SignalHandler) {
 
           case 'webrtc:offer': {
             if (data.payload) {
-              signalHandlerRef.current?.onOffer(data.payload as RTCSessionDescriptionInit);
+              signalHandlerRef.current?.onOffer(
+                data.payload as RTCSessionDescriptionInit,
+                roomIdRef.current || undefined
+              );
             }
             break;
           }
 
           case 'webrtc:answer': {
             if (data.payload) {
-              signalHandlerRef.current?.onAnswer(data.payload as RTCSessionDescriptionInit);
+              signalHandlerRef.current?.onAnswer(
+                data.payload as RTCSessionDescriptionInit,
+                roomIdRef.current || undefined
+              );
             }
             break;
           }
 
           case 'webrtc:ice-candidate': {
             if (data.payload) {
-              signalHandlerRef.current?.onIceCandidate(data.payload as RTCIceCandidateInit);
+              signalHandlerRef.current?.onIceCandidate(
+                data.payload as RTCIceCandidateInit,
+                roomIdRef.current || undefined
+              );
             }
             break;
           }
@@ -680,7 +689,10 @@ export function useOchinSession(signalHandler?: SignalHandler) {
           case 'webrtc:ice-candidates': {
             if (Array.isArray(data.payload)) {
               for (const cand of data.payload) {
-                signalHandlerRef.current?.onIceCandidate(cand as RTCIceCandidateInit);
+                signalHandlerRef.current?.onIceCandidate(
+                  cand as RTCIceCandidateInit,
+                  roomIdRef.current || undefined
+                );
               }
             }
             break;
@@ -822,18 +834,36 @@ export function useOchinSession(signalHandler?: SignalHandler) {
                   signalHandlerRef.current?.onPeerReady?.();
                   break;
                 case 'webrtc:offer':
-                  if (ev.payload) signalHandlerRef.current?.onOffer(ev.payload as RTCSessionDescriptionInit);
+                  if (ev.payload) {
+                    signalHandlerRef.current?.onOffer(
+                      ev.payload as RTCSessionDescriptionInit,
+                      data.roomId as string
+                    );
+                  }
                   break;
                 case 'webrtc:answer':
-                  if (ev.payload) signalHandlerRef.current?.onAnswer(ev.payload as RTCSessionDescriptionInit);
+                  if (ev.payload) {
+                    signalHandlerRef.current?.onAnswer(
+                      ev.payload as RTCSessionDescriptionInit,
+                      data.roomId as string
+                    );
+                  }
                   break;
                 case 'webrtc:ice-candidate':
-                  if (ev.payload) signalHandlerRef.current?.onIceCandidate(ev.payload as RTCIceCandidateInit);
+                  if (ev.payload) {
+                    signalHandlerRef.current?.onIceCandidate(
+                      ev.payload as RTCIceCandidateInit,
+                      data.roomId as string
+                    );
+                  }
                   break;
                 case 'webrtc:ice-candidates':
                   if (Array.isArray(ev.payload)) {
                     for (const cand of ev.payload) {
-                      signalHandlerRef.current?.onIceCandidate(cand as RTCIceCandidateInit);
+                      signalHandlerRef.current?.onIceCandidate(
+                        cand as RTCIceCandidateInit,
+                        data.roomId as string
+                      );
                     }
                   }
                   break;

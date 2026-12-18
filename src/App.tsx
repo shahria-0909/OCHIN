@@ -20,9 +20,9 @@ export default function App() {
 
   const rtcCallbacksRef = useRef<{
     handlePeerReady: () => void;
-    handleOffer: (sdp: RTCSessionDescriptionInit) => void;
-    handleAnswer: (sdp: RTCSessionDescriptionInit) => void;
-    handleIceCandidate: (cand: RTCIceCandidateInit) => void;
+    handleOffer: (sdp: RTCSessionDescriptionInit, roomId?: string) => void;
+    handleAnswer: (sdp: RTCSessionDescriptionInit, roomId?: string) => void;
+    handleIceCandidate: (cand: RTCIceCandidateInit, roomId?: string) => void;
     destroyPeerConnection: () => void;
   }>({
     handlePeerReady: () => {},
@@ -34,9 +34,9 @@ export default function App() {
 
   const session = useOchinSession({
     onPeerReady: () => rtcCallbacksRef.current.handlePeerReady(),
-    onOffer: (sdp) => rtcCallbacksRef.current.handleOffer(sdp),
-    onAnswer: (sdp) => rtcCallbacksRef.current.handleAnswer(sdp),
-    onIceCandidate: (cand) => rtcCallbacksRef.current.handleIceCandidate(cand),
+    onOffer: (sdp, rid) => rtcCallbacksRef.current.handleOffer(sdp, rid),
+    onAnswer: (sdp, rid) => rtcCallbacksRef.current.handleAnswer(sdp, rid),
+    onIceCandidate: (cand, rid) => rtcCallbacksRef.current.handleIceCandidate(cand, rid),
     onRoomClosed: () => rtcCallbacksRef.current.destroyPeerConnection(),
   });
 
@@ -111,6 +111,7 @@ export default function App() {
         permissionState={webrtc.permissionState}
         permissionError={webrtc.permissionError}
         rtcState={webrtc.rtcState}
+        connectionPhase={webrtc.connectionPhase}
         connectionSlow={webrtc.connectionSlow}
         micEnabled={webrtc.micEnabled}
         camEnabled={webrtc.camEnabled}

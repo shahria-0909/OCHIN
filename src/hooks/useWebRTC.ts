@@ -9,6 +9,7 @@ export type WebRtcConnectionState =
   | 'reconnecting'
   | 'failed'
   | 'closed';
+export type WebRtcPhase = 'idle' | 'media' | 'signaling' | 'ice' | 'connected' | 'failed';
 
 interface UseWebRTCOptions {
   enabled: boolean;
@@ -34,6 +35,7 @@ export function useWebRTC({
   const [camGranted, setCamGranted] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [rtcState, setRtcState] = useState<WebRtcConnectionState>('idle');
+  const [connectionPhase, setConnectionPhase] = useState<WebRtcPhase>('idle');
   const [connectionSlow, setConnectionSlow] = useState(false);
   const [micEnabled, setMicEnabled] = useState(true);
   const [camEnabled, setCamEnabled] = useState(true);
@@ -53,8 +55,8 @@ export function useWebRTC({
   const isInitiatorRef = useRef(isInitiator);
   const sendSignalRef = useRef(sendSignal);
 
-  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
-  const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
+  const pendingIceRef = useRef<Array<{ roomId: string; candidate: RTCIceCandidateInit }>>([]);
+  const pendingOfferRef = useRef<{ roomId: string; sdp: RTCSessionDescriptionInit } | null>(null);
   const offerQueueRef = useRef<Promise<void>>(Promise.resolve());
   const remoteConnectedRef = useRef(false);
   const remoteHasVideoRef = useRef(false);
@@ -316,6 +318,7 @@ export function useWebRTC({
     }
     setRemoteStream(null);
     setRtcState('idle');
+    setConnectionPhase('idle');
   }, [clearWatchdogs]);
 
   useEffect(() => {
@@ -329,8 +332,18 @@ export function useWebRTC({
 
   const flushPendingIce = useCallback(async (pc: RTCPeerConnection) => {
     if (!pc.remoteDescription || pendingIceRef.current.length === 0) return;
-    const queued = pendingIceRef.current.splice(0, pendingIceRef.current.length);
-    for (const cand of queued) {
+    const currentRoom = activeRoomRef.current;
+    const remaining: Array<{ roomId: string; candidate: RTCIceCandidateInit }> = [];
+    const toApply: RTCIceCandidateInit[] = [];
+    for (const item of pendingIceRef.current) {
+      if (!currentRoom || item.roomId === currentRoom) {
+        toApply.push(item.candidate);
+      } else {
+        remaining.push(item);
+      }
+    }
+    pendingIceRef.current = remaining;
+    for (const cand of toApply) {
       try {
         await pc.addIceCandidate(new RTCIceCandidate(cand));
       } catch {
@@ -384,6 +397,7 @@ export function useWebRTC({
 
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(incoming));
+        setConnectionPhase('ice');
         await flushPendingIce(pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
@@ -411,12 +425,17 @@ export function useWebRTC({
 
     let cancelled = false;
     activeRoomRef.current = roomId;
-    pendingIceRef.current = [];
-    pendingOfferRef.current = null;
+    // Keep any offer or ICE candidates already buffered for this exact roomId
+    // (on fast WS / HTTP polls, signaling can arrive on the same tick as match:found).
+    pendingIceRef.current = pendingIceRef.current.filter((item) => item.roomId === roomId);
+    if (pendingOfferRef.current && pendingOfferRef.current.roomId !== roomId) {
+      pendingOfferRef.current = null;
+    }
     remoteConnectedRef.current = false;
     remoteHasVideoRef.current = false;
     setRemoteHasVideo(false);
     setConnectionSlow(false);
+    setConnectionPhase('media');
     if (remoteStreamRef.current) {
       remoteStreamRef.current.getTracks().forEach((t) => t.stop());
       remoteStreamRef.current = null;
@@ -496,6 +515,7 @@ export function useWebRTC({
       });
       pcRef.current = pc;
       setRtcState('connecting');
+      setConnectionPhase('signaling');
 
       // Attach local tracks if available.
       // Only the initiator pre-adds recvonly transceivers for missing local tracks;
@@ -559,6 +579,7 @@ export function useWebRTC({
       const markConnected = () => {
         remoteConnectedRef.current = true;
         setRtcState('connected');
+        setConnectionPhase('connected');
         if (remoteHasVideoRef.current) {
           setConnectionSlow(false);
         }
@@ -568,10 +589,15 @@ export function useWebRTC({
         const ice = pc.iceConnectionState;
         if (ice === 'connected' || ice === 'completed') {
           markConnected();
+        } else if (ice === 'checking') {
+          if (!remoteConnectedRef.current) {
+            setConnectionPhase('ice');
+          }
         } else if (ice === 'disconnected') {
           setRtcState('reconnecting');
         } else if (ice === 'failed') {
           setRtcState('failed');
+          setConnectionPhase('failed');
           setConnectionSlow(true);
           if (isInitiatorRef.current) {
             void sendOffer(pc, true);
@@ -591,6 +617,7 @@ export function useWebRTC({
           setRtcState('reconnecting');
         } else if (state === 'failed') {
           setRtcState('failed');
+          setConnectionPhase('failed');
           setConnectionSlow(true);
           if (isInitiatorRef.current) {
             void sendOffer(pc, true);
@@ -603,8 +630,8 @@ export function useWebRTC({
       if (isInitiator) {
         await sendOffer(pc, false);
       } else {
-        if (pendingOfferRef.current) {
-          const buffered = pendingOfferRef.current;
+        if (pendingOfferRef.current && pendingOfferRef.current.roomId === roomId) {
+          const buffered = pendingOfferRef.current.sdp;
           pendingOfferRef.current = null;
           await applyOfferAndAnswer(pc, buffered);
         } else {
@@ -634,14 +661,27 @@ export function useWebRTC({
       }
     } else if (!pc.localDescription && pc.signalingState === 'stable') {
       await sendOffer(pc, false);
+    } else if (
+      pc.signalingState === 'stable' &&
+      pc.connectionState !== 'connected' &&
+      pc.iceConnectionState !== 'connected'
+    ) {
+      await sendOffer(pc, true);
     }
   }, [sendOffer]);
 
   const handleOffer = useCallback(
-    async (sdp: RTCSessionDescriptionInit) => {
+    async (sdp: RTCSessionDescriptionInit, signalRoomId?: string) => {
+      const targetRoom = signalRoomId || activeRoomRef.current || '';
       const pc = pcRef.current;
       if (!pc) {
-        pendingOfferRef.current = sdp;
+        if (targetRoom) {
+          pendingOfferRef.current = { roomId: targetRoom, sdp };
+        }
+        return;
+      }
+      if (targetRoom && activeRoomRef.current && targetRoom !== activeRoomRef.current) {
+        pendingOfferRef.current = { roomId: targetRoom, sdp };
         return;
       }
       offerQueueRef.current = offerQueueRef.current.then(() => applyOfferAndAnswer(pc, sdp));
@@ -651,13 +691,15 @@ export function useWebRTC({
   );
 
   const handleAnswer = useCallback(
-    async (sdp: RTCSessionDescriptionInit) => {
+    async (sdp: RTCSessionDescriptionInit, signalRoomId?: string) => {
+      if (signalRoomId && activeRoomRef.current && signalRoomId !== activeRoomRef.current) return;
       const pc = pcRef.current;
       if (!pc || pc.signalingState !== 'have-local-offer') return;
       const incoming = serializeSdp(sdp);
       if (!incoming) return;
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(incoming));
+        setConnectionPhase('ice');
         await flushPendingIce(pc);
       } catch {
         setConnectionSlow(true);
@@ -666,11 +708,14 @@ export function useWebRTC({
     [flushPendingIce]
   );
 
-  const handleIceCandidate = useCallback(async (candidate: RTCIceCandidateInit) => {
+  const handleIceCandidate = useCallback(async (candidate: RTCIceCandidateInit, signalRoomId?: string) => {
     if (!candidate || typeof candidate.candidate !== 'string') return;
+    const targetRoom = signalRoomId || activeRoomRef.current || '';
     const pc = pcRef.current;
-    if (!pc || !pc.remoteDescription) {
-      pendingIceRef.current.push(candidate);
+    if (!pc || !pc.remoteDescription || (targetRoom && activeRoomRef.current && targetRoom !== activeRoomRef.current)) {
+      if (targetRoom) {
+        pendingIceRef.current.push({ roomId: targetRoom, candidate });
+      }
       return;
     }
     try {
@@ -789,6 +834,7 @@ export function useWebRTC({
     camGranted,
     micLevel,
     rtcState,
+    connectionPhase,
     connectionSlow,
     micEnabled,
     camEnabled,
