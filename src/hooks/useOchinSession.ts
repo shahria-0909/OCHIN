@@ -84,6 +84,10 @@ export function useOchinSession(signalHandler?: SignalHandler) {
   const reconnectTimerRef = useRef<number | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const httpCursorRef = useRef<number>(0);
+  const httpCursorRoomRef = useRef<string | null>(null);
+  const httpSignalQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingHttpIceRef = useRef<Array<{ roomId: string; candidate: unknown }>>([]);
+  const httpIceTimerRef = useRef<number | null>(null);
   const roomIdRef = useRef<string | null>(null);
   const matchPhaseRef = useRef<MatchPhase>('idle');
   const activeModeRef = useRef<ChatMode | null>(null);
@@ -109,6 +113,12 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     roomIdRef.current = null;
     setIsInitiator(false);
     httpCursorRef.current = 0;
+    httpCursorRoomRef.current = null;
+    pendingHttpIceRef.current = [];
+    if (httpIceTimerRef.current) {
+      window.clearTimeout(httpIceTimerRef.current);
+      httpIceTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
@@ -156,6 +166,45 @@ export function useOchinSession(signalHandler?: SignalHandler) {
     return data;
   }, []);
 
+  const enqueueHttpSignal = useCallback(
+    (body: { roomId: string; type: string; payload?: unknown; isTyping?: boolean }) => {
+      httpSignalQueueRef.current = httpSignalQueueRef.current.then(async () => {
+        if (roomIdRef.current !== body.roomId || !navigator.onLine) return;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            await postRt('/signal', body);
+            return;
+          } catch {
+            if (attempt === 0 && roomIdRef.current === body.roomId && navigator.onLine) {
+              await new Promise((r) => setTimeout(r, 150));
+            }
+          }
+        }
+      });
+    },
+    [postRt]
+  );
+
+  const flushHttpIceCandidates = useCallback(() => {
+    if (httpIceTimerRef.current) {
+      window.clearTimeout(httpIceTimerRef.current);
+      httpIceTimerRef.current = null;
+    }
+    const items = pendingHttpIceRef.current.splice(0, pendingHttpIceRef.current.length);
+    if (items.length === 0) return;
+
+    const rid = roomIdRef.current;
+    if (!rid) return;
+    const candidates = items.filter((i) => i.roomId === rid).map((i) => i.candidate);
+    if (candidates.length === 0) return;
+
+    enqueueHttpSignal({
+      roomId: rid,
+      type: 'webrtc:ice-candidates',
+      payload: candidates,
+    });
+  }, [enqueueHttpSignal]);
+
   const sendWs = useCallback(
     (payload: Record<string, unknown>) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -163,15 +212,26 @@ export function useOchinSession(signalHandler?: SignalHandler) {
       }
       if (transportRef.current === 'http') {
         const type = typeof payload.type === 'string' ? payload.type : '';
-        if (['webrtc:ready', 'webrtc:offer', 'webrtc:answer', 'webrtc:ice-candidate', 'chat:typing'].includes(type)) {
-          const rid = roomIdRef.current;
-          if (!rid) return false;
-          void postRt('/signal', {
+        const rid = roomIdRef.current;
+        if (!rid) return false;
+
+        if (type === 'webrtc:ice-candidate' && payload.payload) {
+          pendingHttpIceRef.current.push({ roomId: rid, candidate: payload.payload });
+          if (pendingHttpIceRef.current.length >= 12) {
+            flushHttpIceCandidates();
+          } else if (!httpIceTimerRef.current) {
+            httpIceTimerRef.current = window.setTimeout(flushHttpIceCandidates, 120);
+          }
+          return true;
+        }
+
+        if (['webrtc:ready', 'webrtc:offer', 'webrtc:answer', 'chat:typing'].includes(type)) {
+          enqueueHttpSignal({
             roomId: rid,
             type,
             payload: payload.payload,
-            isTyping: payload.isTyping,
-          }).catch(() => {});
+            isTyping: typeof payload.isTyping === 'boolean' ? payload.isTyping : undefined,
+          });
           return true;
         }
         return false;
@@ -184,7 +244,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
       }
       return false;
     },
-    [postRt]
+    [enqueueHttpSignal, flushHttpIceCandidates]
   );
 
   const flushPendingJoin = useCallback(
@@ -221,6 +281,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
             clearConversationState();
             setRoomId(data.roomId);
             roomIdRef.current = data.roomId;
+            httpCursorRoomRef.current = data.roomId;
             setIsInitiator(Boolean(data.initiator));
             setMatchPhase('matched');
             setStatusMessage('You are now connected with a stranger.');
@@ -601,6 +662,15 @@ export function useOchinSession(signalHandler?: SignalHandler) {
             }
             break;
           }
+
+          case 'webrtc:ice-candidates': {
+            if (Array.isArray(data.payload)) {
+              for (const cand of data.payload) {
+                signalHandlerRef.current?.onIceCandidate(cand as RTCIceCandidateInit);
+              }
+            }
+            break;
+          }
         }
       };
 
@@ -667,7 +737,9 @@ export function useOchinSession(signalHandler?: SignalHandler) {
         return;
       }
       try {
-        const data = await postRt('/poll', { cursor: httpCursorRef.current });
+        const pollRoomId = roomIdRef.current;
+        const pollCursor = httpCursorRoomRef.current === pollRoomId ? httpCursorRef.current : 0;
+        const data = await postRt('/poll', { cursor: pollCursor });
         if (disposed) return;
         consecutiveFailures = 0;
         setWsConnected(true);
@@ -693,7 +765,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
                 typeof data.worldwideWaitingCount === 'number' ? data.worldwideWaitingCount : 0,
             });
           }
-          scheduleNext(550);
+          scheduleNext(500);
           return;
         }
 
@@ -717,12 +789,15 @@ export function useOchinSession(signalHandler?: SignalHandler) {
             }
             setRoomId(data.roomId);
             roomIdRef.current = data.roomId;
+            httpCursorRoomRef.current = data.roomId;
             setIsInitiator(Boolean(data.initiator));
             setMatchPhase('matched');
             setStatusMessage('You are now connected with a stranger.');
+          } else if (httpCursorRoomRef.current !== data.roomId) {
+            httpCursorRoomRef.current = data.roomId;
           }
 
-          if (typeof data.nextCursor === 'number') {
+          if (typeof data.nextCursor === 'number' && data.roomId === roomIdRef.current) {
             httpCursorRef.current = data.nextCursor;
           }
 
@@ -740,6 +815,13 @@ export function useOchinSession(signalHandler?: SignalHandler) {
                   break;
                 case 'webrtc:ice-candidate':
                   if (ev.payload) signalHandlerRef.current?.onIceCandidate(ev.payload as RTCIceCandidateInit);
+                  break;
+                case 'webrtc:ice-candidates':
+                  if (Array.isArray(ev.payload)) {
+                    for (const cand of ev.payload) {
+                      signalHandlerRef.current?.onIceCandidate(cand as RTCIceCandidateInit);
+                    }
+                  }
                   break;
                 case 'chat:typing':
                   setPartnerTyping(Boolean(ev.isTyping));
@@ -765,7 +847,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
             }
           }
 
-          scheduleNext(350);
+          scheduleNext(300);
           return;
         }
 
@@ -865,6 +947,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
             clearConversationState();
             setRoomId(data.roomId);
             roomIdRef.current = data.roomId;
+            httpCursorRoomRef.current = data.roomId;
             setIsInitiator(Boolean(data.initiator));
             setMatchPhase('matched');
             setStatusMessage('You are now connected with a stranger.');
@@ -906,6 +989,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
           if (data.matched && typeof data.roomId === 'string') {
             setRoomId(data.roomId);
             roomIdRef.current = data.roomId;
+            httpCursorRoomRef.current = data.roomId;
             setIsInitiator(Boolean(data.initiator));
             setMatchPhase('matched');
             setStatusMessage('You are now connected with a stranger.');

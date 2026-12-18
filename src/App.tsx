@@ -108,10 +108,12 @@ export default function App() {
         permissionState={webrtc.permissionState}
         permissionError={webrtc.permissionError}
         rtcState={webrtc.rtcState}
+        connectionSlow={webrtc.connectionSlow}
         micEnabled={webrtc.micEnabled}
         camEnabled={webrtc.camEnabled}
         micLevel={webrtc.micLevel}
         onRetryPermissions={webrtc.requestMedia}
+        onRetryConnection={webrtc.retryConnection}
         onToggleMic={webrtc.toggleMic}
         onToggleCam={webrtc.toggleCam}
         onAcceptWorldwideSwitch={session.acceptWorldwideSwitch}

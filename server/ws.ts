@@ -385,7 +385,8 @@ export function attachWebSocketServer(httpServer: HttpServer): WebSocketServer {
         case 'webrtc:ready':
         case 'webrtc:offer':
         case 'webrtc:answer':
-        case 'webrtc:ice-candidate': {
+        case 'webrtc:ice-candidate':
+        case 'webrtc:ice-candidates': {
           const partner = matchingEngine.getPartner(socketId);
           if (!partner || partner.ws.readyState !== WebSocket.OPEN) return;
           partner.ws.send(

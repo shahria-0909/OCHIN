@@ -153,7 +153,7 @@ async function appendOutbox(
   event: Omit<OutboxEvent, 'seq' | 'ts'>
 ): Promise<OutboxEvent> {
   const key = `rt:outbox:${roomId}:${senderId}`;
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < 14; attempt++) {
     const { data, etag } = await store.getWithMeta<OutboxDoc>(key);
     const doc: OutboxDoc = data
       ? { events: [...(data.events || [])], lastSeq: data.lastSeq || 0 }
@@ -170,7 +170,7 @@ async function appendOutbox(
     if (write.modified) {
       return fullEvent;
     }
-    await new Promise((r) => setTimeout(r, 20 + Math.floor(Math.random() * 40)));
+    await new Promise((r) => setTimeout(r, 15 + attempt * 10 + Math.floor(Math.random() * 35)));
   }
 
   const { data } = await store.getWithMeta<OutboxDoc>(key);
@@ -637,7 +637,17 @@ export async function handleRealtimeRequest(
     case '/signal': {
       const roomId = typeof body.roomId === 'string' ? body.roomId : '';
       const type = typeof body.type === 'string' ? body.type : '';
-      if (!roomId || !['webrtc:ready', 'webrtc:offer', 'webrtc:answer', 'webrtc:ice-candidate', 'chat:typing'].includes(type)) {
+      if (
+        !roomId ||
+        ![
+          'webrtc:ready',
+          'webrtc:offer',
+          'webrtc:answer',
+          'webrtc:ice-candidate',
+          'webrtc:ice-candidates',
+          'chat:typing',
+        ].includes(type)
+      ) {
         return { status: 400, data: { error: 'Invalid signal' } };
       }
       await appendOutbox(store, roomId, clientId, {

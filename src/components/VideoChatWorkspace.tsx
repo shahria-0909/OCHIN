@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Send,
   SkipForward,
+  Volume2,
   X,
 } from 'lucide-react';
 import type {
@@ -39,10 +40,12 @@ interface VideoChatWorkspaceProps {
   permissionState: MediaPermissionState;
   permissionError: string | null;
   rtcState: WebRtcConnectionState;
+  connectionSlow: boolean;
   micEnabled: boolean;
   camEnabled: boolean;
   micLevel: number;
   onRetryPermissions: () => void;
+  onRetryConnection: () => void;
   onToggleMic: () => void;
   onToggleCam: () => void;
   onAcceptWorldwideSwitch: () => void;
@@ -70,10 +73,12 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   permissionState,
   permissionError,
   rtcState,
+  connectionSlow,
   micEnabled,
   camEnabled,
   micLevel,
   onRetryPermissions,
+  onRetryConnection,
   onToggleMic,
   onToggleCam,
   onAcceptWorldwideSwitch,
@@ -95,7 +100,26 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   const [nextConfirmOpen, setNextConfirmOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [incomingPreview, setIncomingPreview] = useState<string | null>(null);
+  const [remoteAudioMutedByAutoplay, setRemoteAudioMutedByAutoplay] = useState(false);
   const lastSeenStrangerMsgIdRef = useRef<string | null>(null);
+
+  const tryPlayRemoteVideo = (el: HTMLVideoElement | null) => {
+    if (!el || !el.srcObject) return;
+    el.play()
+      .then(() => {
+        if (!el.muted) {
+          setRemoteAudioMutedByAutoplay(false);
+        }
+      })
+      .catch((err: unknown) => {
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotAllowedError' && !el.muted) {
+          el.muted = true;
+          setRemoteAudioMutedByAutoplay(true);
+          el.play().catch(() => {});
+        }
+      });
+  };
 
   useEffect(() => {
     const el = localVideoRef.current;
@@ -109,11 +133,14 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
 
   useEffect(() => {
     const el = remoteVideoRef.current;
-    if (el) {
-      el.srcObject = remoteStream;
-      if (remoteStream) {
-        el.play().catch(() => {});
-      }
+    if (!el) return;
+    el.srcObject = remoteStream;
+    if (remoteStream) {
+      el.muted = false;
+      setRemoteAudioMutedByAutoplay(false);
+      tryPlayRemoteVideo(el);
+    } else {
+      setRemoteAudioMutedByAutoplay(false);
     }
   }, [remoteStream]);
 
@@ -231,13 +258,35 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
               ref={remoteVideoRef}
               autoPlay
               playsInline
+              onLoadedMetadata={(e) => tryPlayRemoteVideo(e.currentTarget)}
+              onCanPlay={(e) => tryPlayRemoteVideo(e.currentTarget)}
               className={`h-full w-full object-cover ${
-                matchPhase === 'matched' && remoteStream ? 'opacity-100' : 'opacity-0'
+                matchPhase === 'matched' && remoteStream && remoteStream.getVideoTracks().length > 0
+                  ? 'opacity-100'
+                  : 'opacity-0'
               }`}
             />
 
+            {matchPhase === 'matched' && remoteStream && remoteAudioMutedByAutoplay && (
+              <button
+                type="button"
+                onClick={() => {
+                  const el = remoteVideoRef.current;
+                  if (el) {
+                    el.muted = false;
+                    el.play().catch(() => {});
+                  }
+                  setRemoteAudioMutedByAutoplay(false);
+                }}
+                className="absolute left-3 top-3 z-10 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-amber-400/50 bg-slate-950/90 px-3.5 py-2 text-xs font-semibold text-amber-300 shadow-lg backdrop-blur-md hover:bg-slate-900 cursor-pointer"
+              >
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+                <span>Tap for Sound</span>
+              </button>
+            )}
+
             {/* Searching / Worldwide Prompt / Disconnected / Error States */}
-            {(matchPhase !== 'matched' || !remoteStream) && (
+            {(matchPhase !== 'matched' || !remoteStream || remoteStream.getVideoTracks().length === 0) && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
                 {(matchPhase === 'searching' || matchPhase === 'waiting_extended') && (
                   <>
@@ -284,12 +333,24 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
                   </>
                 )}
 
-                {matchPhase === 'matched' && !remoteStream && (
+                {matchPhase === 'matched' && (!remoteStream || remoteStream.getVideoTracks().length === 0) && (
                   <>
                     <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
                     <p className="mt-4 text-sm font-medium text-slate-200">
-                      Establishing encrypted peer-to-peer video...
+                      {connectionSlow || rtcState === 'failed'
+                        ? 'Video is taking longer than expected. Retrying connection...'
+                        : 'Establishing encrypted peer-to-peer video...'}
                     </p>
+                    {(connectionSlow || rtcState === 'failed') && (
+                      <button
+                        type="button"
+                        onClick={onRetryConnection}
+                        className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-amber-400/50 bg-slate-900 px-4 py-2 text-xs font-semibold text-amber-300 transition-colors hover:bg-slate-800 cursor-pointer"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Retry Video
+                      </button>
+                    )}
                   </>
                 )}
 

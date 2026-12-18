@@ -126,7 +126,7 @@ export default async function handler(req: Request): Promise<Response> {
   if (route === '/ice-servers') {
     const stunList = (
       process.env.STUN_URLS ||
-      'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:stun3.l.google.com:19302,stun:stun4.l.google.com:19302'
+      'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:stun3.l.google.com:19302,stun:stun4.l.google.com:19302,stun:stun.cloudflare.com:3478'
     )
       .split(',')
       .map((s) => s.trim())
