@@ -105,6 +105,9 @@ export default function App() {
         chatWarning={session.chatWarning}
         localStream={webrtc.localStream}
         remoteStream={webrtc.remoteStream}
+        remoteHasVideo={webrtc.remoteHasVideo}
+        remoteTrackVersion={webrtc.remoteTrackVersion}
+        hasTurnServer={webrtc.hasTurnServer}
         permissionState={webrtc.permissionState}
         permissionError={webrtc.permissionError}
         rtcState={webrtc.rtcState}

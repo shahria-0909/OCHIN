@@ -10,6 +10,7 @@ import {
 import { entitlementService } from '../services/entitlements.js';
 import { detectGeoFromRequest, extractClientIp } from '../services/geo.js';
 import { createInMemoryKvStore, handleRealtimeRequest } from '../services/httpRealtime.js';
+import { resolveIceServers } from '../services/iceServers.js';
 import { matchingEngine } from '../services/matcher.js';
 import { evaluateModerationAppeal } from '../services/moderation.js';
 
@@ -32,6 +33,7 @@ export function createApiRouter() {
   router.get('/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
+      runtime: 'node-ws',
       onlineCount: matchingEngine.getOnlineCount(),
       timestamp: Date.now(),
     });
@@ -66,6 +68,7 @@ export function createApiRouter() {
     }
 
     res.json({
+      runtime: 'node-ws',
       deviceToken,
       geo,
       onlineCount: matchingEngine.getOnlineCount(),
@@ -89,33 +92,9 @@ export function createApiRouter() {
     });
   });
 
-  router.get('/ice-servers', (_req: Request, res: Response) => {
-    const stunList = (
-      process.env.STUN_URLS ||
-      'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:stun3.l.google.com:19302,stun:stun4.l.google.com:19302,stun:stun.cloudflare.com:3478'
-    )
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
-      { urls: stunList },
-    ];
-
-    const turnUrls = (process.env.TURN_URLS || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (turnUrls.length > 0) {
-      iceServers.push({
-        urls: turnUrls,
-        username: process.env.TURN_USERNAME || undefined,
-        credential: process.env.TURN_CREDENTIAL || undefined,
-      });
-    }
-
-    res.json({ iceServers });
+  router.get('/ice-servers', async (_req: Request, res: Response) => {
+    const config = await resolveIceServers();
+    res.json(config);
   });
 
   router.post('/moderation/appeal', async (req: Request, res: Response) => {

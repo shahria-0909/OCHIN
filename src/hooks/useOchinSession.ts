@@ -77,6 +77,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
 
   const wsRef = useRef<WebSocket | null>(null);
   const transportRef = useRef<TransportMode>('connecting');
+  const detectedRuntimeRef = useRef<'node-ws' | 'netlify-functions' | null>(null);
   const isOnlineRef = useRef<boolean>(isOnline);
   const wsConnectedRef = useRef<boolean>(wsConnected);
   const tabIdRef = useRef<string>(getOrCreateTabId());
@@ -375,7 +376,14 @@ export function useOchinSession(signalHandler?: SignalHandler) {
       window.location.hostname.endsWith('.netlify.app');
 
     async function activateHttpFallback() {
-      if (disposed || transportRef.current === 'http' || !navigator.onLine) return;
+      if (
+        disposed ||
+        transportRef.current === 'http' ||
+        detectedRuntimeRef.current === 'node-ws' ||
+        !navigator.onLine
+      ) {
+        return;
+      }
       if (wsRef.current) {
         try {
           wsRef.current.close();
@@ -438,6 +446,12 @@ export function useOchinSession(signalHandler?: SignalHandler) {
           if (data.restriction) {
             setRestriction(data.restriction);
           }
+          if (data.runtime === 'node-ws') {
+            detectedRuntimeRef.current = 'node-ws';
+          } else if (data.runtime === 'netlify-functions') {
+            detectedRuntimeRef.current = 'netlify-functions';
+            void activateHttpFallback();
+          }
         }
       } catch {
         // Transport fallback handles initial sync
@@ -458,10 +472,10 @@ export function useOchinSession(signalHandler?: SignalHandler) {
 
       let opened = false;
       const fallbackTimer = window.setTimeout(() => {
-        if (!opened && !disposed && !explicitWs) {
+        if (!opened && !disposed && !explicitWs && detectedRuntimeRef.current !== 'node-ws') {
           void activateHttpFallback();
         }
-      }, 1500);
+      }, 5000);
 
       ws.onopen = () => {
         opened = true;
@@ -684,7 +698,7 @@ export function useOchinSession(signalHandler?: SignalHandler) {
           return;
         }
 
-        if (!opened && !explicitWs) {
+        if (!opened && !explicitWs && detectedRuntimeRef.current !== 'node-ws') {
           void activateHttpFallback();
           return;
         }

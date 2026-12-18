@@ -6,6 +6,7 @@ import {
   type GeoInfo,
   type KvStore,
 } from '../../server/services/httpRealtime.js';
+import { resolveIceServers } from '../../server/services/iceServers.js';
 
 const memoryFallbackStore = createInMemoryKvStore();
 
@@ -124,32 +125,8 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   if (route === '/ice-servers') {
-    const stunList = (
-      process.env.STUN_URLS ||
-      'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:stun3.l.google.com:19302,stun:stun4.l.google.com:19302,stun:stun.cloudflare.com:3478'
-    )
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
-      { urls: stunList },
-    ];
-
-    const turnUrls = (process.env.TURN_URLS || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (turnUrls.length > 0) {
-      iceServers.push({
-        urls: turnUrls,
-        username: process.env.TURN_USERNAME || undefined,
-        credential: process.env.TURN_CREDENTIAL || undefined,
-      });
-    }
-
-    return jsonResponse(200, { iceServers });
+    const config = await resolveIceServers();
+    return jsonResponse(200, config as unknown as Record<string, unknown>);
   }
 
   if (route === '/session/bootstrap') {
@@ -170,6 +147,7 @@ export default async function handler(req: Request): Promise<Response> {
     );
 
     return jsonResponse(200, {
+      runtime: 'netlify-functions',
       deviceToken,
       geo,
       onlineCount: hb.data.onlineCount ?? 1,

@@ -39,8 +39,12 @@ export function useWebRTC({
   const [camEnabled, setCamEnabled] = useState(true);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [remoteHasVideo, setRemoteHasVideo] = useState(false);
+  const [remoteTrackVersion, setRemoteTrackVersion] = useState(0);
+  const [hasTurnServer, setHasTurnServer] = useState(false);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const activeRoomRef = useRef<string | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const inFlightMediaRef = useRef<Promise<MediaStream | null> | null>(null);
@@ -70,6 +74,7 @@ export function useWebRTC({
       ],
     },
   ]);
+  const iceServersPromiseRef = useRef<Promise<void> | null>(null);
 
   micEnabledRef.current = micEnabled;
   camEnabledRef.current = camEnabled;
@@ -78,14 +83,18 @@ export function useWebRTC({
 
   // Fetch STUN/TURN config from server
   useEffect(() => {
-    fetch(apiUrl('/api/ice-servers'), { credentials: 'include' })
+    const req = fetch(apiUrl('/api/ice-servers'), { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.iceServers && Array.isArray(data.iceServers) && data.iceServers.length > 0) {
           iceServersRef.current = data.iceServers;
         }
+        if (typeof data?.hasTurnServer === 'boolean') {
+          setHasTurnServer(data.hasTurnServer);
+        }
       })
       .catch(() => {});
+    iceServersPromiseRef.current = req;
   }, []);
 
   const clearWatchdogs = useCallback(() => {
@@ -290,6 +299,7 @@ export function useWebRTC({
     pendingOfferRef.current = null;
     remoteConnectedRef.current = false;
     remoteHasVideoRef.current = false;
+    setRemoteHasVideo(false);
     setConnectionSlow(false);
 
     if (pcRef.current) {
@@ -300,12 +310,11 @@ export function useWebRTC({
       pcRef.current.close();
       pcRef.current = null;
     }
-    setRemoteStream((prev) => {
-      if (prev) {
-        prev.getTracks().forEach((t) => t.stop());
-      }
-      return null;
-    });
+    if (remoteStreamRef.current) {
+      remoteStreamRef.current.getTracks().forEach((t) => t.stop());
+      remoteStreamRef.current = null;
+    }
+    setRemoteStream(null);
     setRtcState('idle');
   }, [clearWatchdogs]);
 
@@ -333,11 +342,7 @@ export function useWebRTC({
   const sendOffer = useCallback(async (pc: RTCPeerConnection, iceRestart = false) => {
     if (pc.signalingState === 'closed') return;
     try {
-      const offer = await pc.createOffer({
-        offerToReceiveAudio: true,
-        offerToReceiveVideo: true,
-        ...(iceRestart ? { iceRestart: true } : {}),
-      });
+      const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
       await pc.setLocalDescription(offer);
       const serialized = serializeSdp(pc.localDescription);
       if (serialized) {
@@ -406,9 +411,17 @@ export function useWebRTC({
 
     let cancelled = false;
     activeRoomRef.current = roomId;
+    pendingIceRef.current = [];
+    pendingOfferRef.current = null;
     remoteConnectedRef.current = false;
     remoteHasVideoRef.current = false;
+    setRemoteHasVideo(false);
     setConnectionSlow(false);
+    if (remoteStreamRef.current) {
+      remoteStreamRef.current.getTracks().forEach((t) => t.stop());
+      remoteStreamRef.current = null;
+    }
+    setRemoteStream(null);
 
     const scheduleWatchdogs = (pc: RTCPeerConnection) => {
       clearWatchdogs();
@@ -458,6 +471,15 @@ export function useWebRTC({
       const stream = await requestMedia();
       if (cancelled || activeRoomRef.current !== roomId) return;
 
+      // Wait briefly for initial STUN/TURN fetch if still in flight
+      if (iceServersPromiseRef.current) {
+        await Promise.race([
+          iceServersPromiseRef.current,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+        ]);
+        if (cancelled || activeRoomRef.current !== roomId) return;
+      }
+
       // Close any stale pc from an older room only
       if (pcRef.current) {
         pcRef.current.onicecandidate = null;
@@ -471,13 +493,13 @@ export function useWebRTC({
       const pc = new RTCPeerConnection({
         iceServers: iceServersRef.current,
         iceCandidatePoolSize: 8,
-        bundlePolicy: 'max-bundle',
-        rtcpMuxPolicy: 'require',
       });
       pcRef.current = pc;
       setRtcState('connecting');
 
-      // Attach local tracks if available, otherwise ensure receive-only transceivers exist
+      // Attach local tracks if available.
+      // Only the initiator pre-adds recvonly transceivers for missing local tracks;
+      // on the answerer, setRemoteDescription(offer) creates matching transceivers per Unified Plan.
       const hasLocalAudio = Boolean(stream && stream.getAudioTracks().length > 0);
       const hasLocalVideo = Boolean(stream && stream.getVideoTracks().length > 0);
       if (stream) {
@@ -485,23 +507,41 @@ export function useWebRTC({
           pc.addTrack(track, stream);
         }
       }
-      if (!hasLocalAudio) {
-        pc.addTransceiver('audio', { direction: 'recvonly' });
-      }
-      if (!hasLocalVideo) {
-        pc.addTransceiver('video', { direction: 'recvonly' });
+      if (isInitiator) {
+        if (!hasLocalAudio) {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        }
+        if (!hasLocalVideo) {
+          pc.addTransceiver('video', { direction: 'recvonly' });
+        }
       }
 
-      const inboundTracks = new Map<string, MediaStreamTrack>();
+      // Keep one persistent MediaStream per room so adding a second track never resets <video>.srcObject
+      const inboundStream = new MediaStream();
+      remoteStreamRef.current = inboundStream;
       pc.ontrack = (event) => {
+        if (cancelled || activeRoomRef.current !== roomId) return;
         const tracks = event.streams[0]?.getTracks() || [event.track];
+        let added = false;
+        let sawVideo = false;
         for (const t of tracks) {
-          inboundTracks.set(t.id, t);
+          const alreadyPresent = inboundStream.getTracks().some((existing) => existing.id === t.id);
+          if (!alreadyPresent) {
+            inboundStream.addTrack(t);
+            added = true;
+          }
           if (t.kind === 'video') {
-            remoteHasVideoRef.current = true;
+            sawVideo = true;
           }
         }
-        setRemoteStream(new MediaStream(Array.from(inboundTracks.values())));
+        if (sawVideo) {
+          remoteHasVideoRef.current = true;
+          setRemoteHasVideo(true);
+        }
+        setRemoteStream(inboundStream);
+        if (added) {
+          setRemoteTrackVersion((v) => v + 1);
+        }
         if (remoteConnectedRef.current && remoteHasVideoRef.current) {
           setConnectionSlow(false);
         }
@@ -754,6 +794,9 @@ export function useWebRTC({
     camEnabled,
     localStream,
     remoteStream,
+    remoteHasVideo,
+    remoteTrackVersion,
+    hasTurnServer,
     requestMedia,
     stopLocalMedia,
     toggleMic,

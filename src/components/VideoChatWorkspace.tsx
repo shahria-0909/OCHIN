@@ -37,6 +37,9 @@ interface VideoChatWorkspaceProps {
   chatWarning: string | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  remoteHasVideo: boolean;
+  remoteTrackVersion: number;
+  hasTurnServer: boolean;
   permissionState: MediaPermissionState;
   permissionError: string | null;
   rtcState: WebRtcConnectionState;
@@ -70,6 +73,9 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   chatWarning,
   localStream,
   remoteStream,
+  remoteHasVideo,
+  remoteTrackVersion,
+  hasTurnServer,
   permissionState,
   permissionError,
   rtcState,
@@ -101,6 +107,7 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   const [reportOpen, setReportOpen] = useState(false);
   const [incomingPreview, setIncomingPreview] = useState<string | null>(null);
   const [remoteAudioMutedByAutoplay, setRemoteAudioMutedByAutoplay] = useState(false);
+  const [remoteHasFrame, setRemoteHasFrame] = useState(false);
   const lastSeenStrangerMsgIdRef = useRef<string | null>(null);
 
   const tryPlayRemoteVideo = (el: HTMLVideoElement | null) => {
@@ -134,15 +141,43 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
   useEffect(() => {
     const el = remoteVideoRef.current;
     if (!el) return;
-    el.srcObject = remoteStream;
-    if (remoteStream) {
-      el.muted = false;
-      setRemoteAudioMutedByAutoplay(false);
-      tryPlayRemoteVideo(el);
-    } else {
-      setRemoteAudioMutedByAutoplay(false);
+    if (el.srcObject !== remoteStream) {
+      el.srcObject = remoteStream;
     }
-  }, [remoteStream]);
+    if (!remoteStream) {
+      setRemoteAudioMutedByAutoplay(false);
+      setRemoteHasFrame(false);
+      return;
+    }
+
+    el.muted = false;
+    setRemoteAudioMutedByAutoplay(false);
+    tryPlayRemoteVideo(el);
+
+    const handleTrackUnmute = () => {
+      tryPlayRemoteVideo(el);
+      if (el.readyState >= 2) {
+        setRemoteHasFrame(true);
+      }
+    };
+
+    const videoTracks = remoteStream.getVideoTracks();
+    for (const track of videoTracks) {
+      track.addEventListener('unmute', handleTrackUnmute);
+    }
+
+    return () => {
+      for (const track of videoTracks) {
+        track.removeEventListener('unmute', handleTrackUnmute);
+      }
+    };
+  }, [remoteStream, remoteTrackVersion]);
+
+  useEffect(() => {
+    if (matchPhase !== 'matched') {
+      setRemoteHasFrame(false);
+    }
+  }, [matchPhase]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -176,6 +211,8 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
     new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const isConnected = matchPhase === 'matched' && rtcState === 'connected';
+  const showRemoteVideo =
+    matchPhase === 'matched' && remoteHasVideo && (remoteHasFrame || rtcState === 'connected');
 
   return (
     <div className="flex h-[100dvh] flex-col bg-[#0B0F14] text-slate-100">
@@ -260,10 +297,10 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
               playsInline
               onLoadedMetadata={(e) => tryPlayRemoteVideo(e.currentTarget)}
               onCanPlay={(e) => tryPlayRemoteVideo(e.currentTarget)}
+              onLoadedData={() => setRemoteHasFrame(true)}
+              onPlaying={() => setRemoteHasFrame(true)}
               className={`h-full w-full object-cover ${
-                matchPhase === 'matched' && remoteStream && remoteStream.getVideoTracks().length > 0
-                  ? 'opacity-100'
-                  : 'opacity-0'
+                showRemoteVideo ? 'opacity-100' : 'opacity-0'
               }`}
             />
 
@@ -286,7 +323,7 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
             )}
 
             {/* Searching / Worldwide Prompt / Disconnected / Error States */}
-            {(matchPhase !== 'matched' || !remoteStream || remoteStream.getVideoTracks().length === 0) && (
+            {!showRemoteVideo && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
                 {(matchPhase === 'searching' || matchPhase === 'waiting_extended') && (
                   <>
@@ -333,7 +370,7 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
                   </>
                 )}
 
-                {matchPhase === 'matched' && (!remoteStream || remoteStream.getVideoTracks().length === 0) && (
+                {matchPhase === 'matched' && !showRemoteVideo && (
                   <>
                     <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
                     <p className="mt-4 text-sm font-medium text-slate-200">
@@ -341,6 +378,11 @@ export const VideoChatWorkspace: React.FC<VideoChatWorkspaceProps> = ({
                         ? 'Video is taking longer than expected. Retrying connection...'
                         : 'Establishing encrypted peer-to-peer video...'}
                     </p>
+                    {(connectionSlow || rtcState === 'failed') && !hasTurnServer && (
+                      <p className="mt-2 max-w-sm text-xs leading-relaxed text-amber-200/80">
+                        Direct video is blocked between these networks (strict WiFi or mobile data NAT). A TURN relay server is needed for reliable connections across different networks.
+                      </p>
+                    )}
                     {(connectionSlow || rtcState === 'failed') && (
                       <button
                         type="button"
